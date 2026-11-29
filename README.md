@@ -202,7 +202,11 @@ then documented manual matches), and writes these files in
 data/processed/combined_launch_tables/:
 
 - master_launches_2000_2025_gcat.csv: the study-window master with GCAT columns
+<<<<<<< HEAD
   added (launch tag, GCAT outcome, failure code, service code). The known duplicate is removed, and unmatched launches are retained.
+=======
+  added (launch tag, GCAT outcome, failure code, service code). All LL2 rows are kept.
+>>>>>>> 1663055f46e66de80b175e8c26e26f6e5d5aeeea
 - gcat_lookup.csv: one row per matched launch (launch_id to GCAT Launch_Tag).
 - ll2_corrections.csv: LL2 rows dropped or corrected, with the reason.
 
