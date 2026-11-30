@@ -6,3 +6,6 @@
 *_files/
 .DS_Store
 data/
+
+/.quarto/
+**/*.quarto_ipynb

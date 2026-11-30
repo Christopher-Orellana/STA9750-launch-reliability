@@ -1,0 +1,306 @@
+---
+title: "After a launch fails, how long until the next success?"
+subtitle: "Team Rocket · Recovery after failure, 2000–2025"
+author: "Christopher Orellana"
+format:
+  html:
+    theme: default
+    embed-resources: true
+    code-fold: true
+    toc: true
+    toc-title: "In this report"
+fig-width: 9
+fig-height: 4
+execute:
+  message: false
+---
+
+<style>
+:root { --navy: #112747; --orange: #ac490a; --cream: #f7f4ec; }
+body { background: var(--cream); color: #192b3a; font-family: Aptos, "Segoe UI", sans-serif; }
+#title-block-header { background: var(--navy); border-top: 6px solid #f78a20; padding: 1.5rem 1.8rem; }
+#title-block-header, #title-block-header .title { color: white; }
+#title-block-header .subtitle { color: #ffd1a6; }
+#title-block-header .quarto-title-meta-heading { color: #e7e5df; }
+h2 { color: var(--navy); border-bottom: 2px solid #d78b52; padding-bottom: .35rem; }
+a, details > summary, #TOC .nav-link.active { color: var(--orange); }
+figure figcaption, .quarto-float-caption { color: #36495b; border-left: 3px solid #ed8529; padding-left: .65rem; }
+main table.table th { background: var(--navy); color: white; }
+main table.table td { background: var(--cream); color: var(--navy); }
+div.sourceCode { background: #fffcf6; border-left: 3px solid #d78b52; }
+</style>
+
+```{r}
+#| label: load-launches
+#| code-summary: "Load packages and the shared launch records"
+packages <- c("here", "readr", "dplyr", "tidyr", "ggplot2", "survival", "knitr")
+missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+suppressPackageStartupMessages(library(dplyr))
+library(ggplot2)
+
+# The earlier local snapshot and the team download use different names.
+master_name <- "master_launches_2000_2025_gcat.csv"
+team_dir <- here::here("data", "processed", "combined_launch_tables")
+paths <- c(file.path(team_dir, master_name), here::here("data", "project", master_name),
+           file.path(team_dir, "master_launches_gcat_2000_2025.csv"))
+input <- paths[file.exists(paths)][1]
+if (is.na(input)) stop("Place the shared GCAT-joined CSV in data/project/ or data/processed/combined_launch_tables/.")
+
+raw <- readr::read_csv(input, na = c("", "NA"), col_types = readr::cols(
+  .default = readr::col_guess(), launch_id = "c", provider_id = "c", rocket_config_id = "c",
+  net = "T", analysis_eligible = "l", config_is_placeholder = "l", FailCode = "c"))
+cutoff <- as.Date("2025-12-31")
+flights <- raw |>
+  mutate(day = as.Date(net, tz = "UTC"),
+         sector = if_else(provider_id %in% "191", "Government", tools::toTitleCase(sector))) |>
+  filter(analysis_eligible, sector %in% c("Commercial", "Government"),
+         between(day, as.Date("2000-01-01"), cutoff)) |>
+  arrange(provider_id, net)
+
+# Each launch needs a unique ID and a known order within its provider.
+stopifnot(!anyNA(raw$launch_id), !anyDuplicated(raw$launch_id), !anyNA(flights$provider_id),
+          !anyDuplicated(flights[c("provider_id", "net")]),
+          !anyDuplicated(distinct(flights, provider_id, sector)$provider_id))
+
+navy <- "#112747"
+orange <- "#ae4c0a"
+cream <- "#f7f4ec"
+sector_colors <- c(Commercial = orange, Government = navy)
+theme_set(theme_minimal(base_size = 13) + theme(
+  plot.background = element_rect(fill = cream, colour = NA),
+  panel.grid.major.y = element_blank(), panel.grid.minor = element_blank(),
+  plot.title = element_text(face = "bold", colour = navy),
+  strip.text = element_text(face = "bold", colour = navy), panel.spacing.x = grid::unit(1.7, "lines"),
+  legend.position = "none", plot.title.position = "plot"))
+percent <- \(x) sprintf("%.1f%%", 100 * x)
+```
+
+```{r}
+#| label: find-recovery
+#| code-summary: "Follow each failure to the next successful launch"
+# Runs start over after each full success. Several failures in one run count once.
+flights <- flights |>
+  group_by(provider_id) |>
+  mutate(run = cumsum(outcome == "success")) |>
+  ungroup()
+first_failures <- function(outcomes) {
+  flights |>
+    filter(outcome %in% outcomes) |>
+    group_by(provider_id, run) |>
+    slice_head(n = 1) |>
+    ungroup()
+}
+
+# Within each timeline, carry the next success back to the earlier launches.
+# If the timeline ends first, count only the days and attempts we could observe.
+next_success <- function(timeline) {
+  timeline |>
+    mutate(flight = row_number(),
+           success_id = if_else(outcome == "success", launch_id, NA_character_),
+           success_day = if_else(outcome == "success", day, as.Date(NA)),
+           success_flight = if_else(outcome == "success", flight, NA_integer_)) |>
+    tidyr::fill(success_id, success_day, success_flight, .direction = "up") |>
+    mutate(recovered = !is.na(success_id),
+           days_to_success = as.integer(coalesce(success_day, cutoff) - day),
+           attempts_to_success = coalesce(success_flight, n()) - flight) |>
+    ungroup() |>
+    select(launch_id, success_id, recovered, days_to_success, attempts_to_success)
+}
+
+any_rocket <- flights |> group_by(provider_id) |> next_success()
+same_design <- flights |>
+  filter(!is.na(rocket_config_id), !config_is_placeholder) |>
+  group_by(provider_id, rocket_config_id) |>
+  next_success()
+tracks <- bind_rows("Any rocket" = any_rocket, "Same design" = same_design, .id = "track")
+# The same starting failure is followed on both timelines when its design is known.
+recovery <- first_failures("failure") |> inner_join(tracks, by = "launch_id")
+provider_recovery <- recovery |> filter(track == "Any rocket")
+one_year <- function(data) {
+  data |> filter(day <= cutoff - 365) |> mutate(within_year = recovered & days_to_success <= 365)
+}
+year_data <- one_year(recovery)
+rates <- year_data |>
+  summarise(starts = n(), wins = sum(within_year), rate = mean(within_year), .by = c(track, sector)) |>
+  arrange(track, sector)
+```
+
+## Did the provider succeed again within a year?
+
+After a rocket failed, I looked for the next successful launch by the same provider, meaning the organization that launched it. Within a year, government providers succeeded again in **`r rates$wins[2]` of `r rates$starts[2]` cases (`r percent(rates$rate[2])`)**. Commercial providers succeeded again in **`r rates$wins[1]` of `r rates$starts[1]` (`r percent(rates$rate[1])`)**.
+
+I counted a run of failures as one case. Say a provider had two failed launches and then a successful third launch. I’d start the clock at the first failure and stop it at the successful launch. A partial failure counts as a try. The main comparison starts with complete failures.
+
+```{r}
+#| label: fig-year
+#| fig-cap: "Read each bar as a count. The first number counts cases with a success within a year. The second counts all cases we could follow that long. One provider can appear more than once."
+#| fig-alt: "Commercial and government bars compare recovery within a year using any rocket and using the same design."
+panel_names <- c("Any rocket" = "Provider succeeds with any rocket",
+                 "Same design" = "Provider succeeds with the design that failed")
+ggplot(rates, aes(rate, sector, fill = sector)) +
+  geom_col(width = .52) +
+  geom_text(aes(label = sprintf("%s  (%d/%d)", percent(rate), wins, starts)),
+            hjust = 1.07, colour = "white", fontface = "bold", size = 3.8) +
+  facet_wrap(vars(track), labeller = as_labeller(panel_names)) + scale_fill_manual(values = sector_colors) +
+  scale_x_continuous(limits = c(0, 1), breaks = c(0, .5, 1), labels = c("0%", "50%", "100%"),
+                     expand = expansion(mult = c(.025, .045))) +
+  scale_y_discrete(limits = c("Government", "Commercial")) +
+  labs(title = "After a complete failure, how often did the provider succeed within a year?",
+       subtitle = "2000 to 2025. Only failures with 365 days of follow-up",
+       x = "Percentage of failure episodes followed by a full success within 365 days", y = NULL)
+```
+
+```{r}
+#| label: compare-the-two-panels
+# Count the same government episodes in both panels before comparing them.
+gov <- year_data |> filter(sector == "Government") |>
+  select(launch_id, track, within_year) |>
+  tidyr::pivot_wider(names_from = track, values_from = within_year) |>
+  filter(!is.na(`Same design`))
+gov_success <- sum(gov$`Any rocket`)
+gov_same <- sum(gov$`Same design`)
+```
+
+**Why look at the rocket design too?** Take the government launches. In `r gov_success` of `r nrow(gov)` cases with a known design, the provider succeeded within a year. In `r gov_same` of those cases, the design that failed also flew successfully within that year. In the other `r gov_success - gov_same`, the provider got back to success using a different design. Those cases count in the left panel only.
+
+```{r}
+#| label: test-the-gap
+#| code-summary: "Compare the two one-year recovery rates"
+# Keep each provider's episodes together when estimating uncertainty.
+by_provider <- year_data |>
+  filter(track == "Any rocket") |>
+  summarise(wins = sum(within_year), starts = n(), .by = c(sector, provider_id))
+
+by_sector <- by_provider |>
+  summarise(providers = n(), rate = sum(wins) / sum(starts),
+            # Compare each provider's recoveries with its expected count at the sector rate.
+            variance = providers / (providers - 1) *
+              sum((wins - starts * rate)^2) / sum(starts)^2,
+            .by = sector)
+
+gap <- with(by_sector, rate[sector == "Government"] - rate[sector == "Commercial"])
+se <- sqrt(sum(by_sector$variance))
+# A Welch-style t approximation allows the two sectors to have different variability.
+df <- sum(by_sector$variance)^2 / sum(by_sector$variance^2 / (by_sector$providers - 1))
+interval <- 100 * (gap + c(-1, 1) * qt(0.975, df) * se)
+p_value <- 2 * pt(-abs(gap / se), df)
+```
+
+**Can I say government providers generally recover faster?** They came out ahead by `r round(100 * gap, 1)` percentage points when I counted any rocket. The 95% confidence interval for that lead ran from `r sprintf("%+.1f", interval[1])` to `r sprintf("%+.1f", interval[2])` points. A negative number here would put commercial providers ahead. `r if (interval[1] <= 0 && interval[2] >= 0) "Since the range crosses zero, I can’t confidently say either sector has the edge overall." else "The range excludes zero, which is evidence of a difference between sectors."`
+
+I tested whether the two groups had the same chance of a successful launch within a year (two-sided p = `r sprintf("%.3f", p_value)`). Some providers show up several times. I accounted for that by keeping each provider’s launches together when calculating uncertainty. The smaller group had `r min(by_sector$providers)` providers, so I’d treat the interval as an estimate.
+
+## How long was the wait?
+
+```{r}
+#| label: typical-recovery
+#| code-summary: "Estimate typical days and attempts, including unfinished cases"
+# Kaplan–Meier keeps unfinished cases in the calculation up to the last observation.
+recovery_median <- function(time, recovered) {
+  fit <- survival::survfit(survival::Surv(time, recovered) ~ 1)
+  # Use the first observed time when at least half have recovered.
+  fit$time[which(fit$surv <= .5)[1]]
+}
+typical <- recovery |>
+  summarise(days = recovery_median(days_to_success, recovered),
+            attempts = recovery_median(attempts_to_success, recovered),
+            starts = n(), unfinished = sum(!recovered), .by = c(track, sector)) |>
+  arrange(track, sector)
+```
+
+How long did it take for half the cases to reach a success? For government providers, I estimated **`r typical$days[2]` days with any rocket** and **`r typical$days[4]` days with the design that failed**. For commercial providers, it was **`r typical$days[1]` days** and **`r typical$days[3]` days**, respectively. That’s time on the calendar. The launch records don’t tell me how much of it went to repairs or waiting for the next mission.
+
+```{r}
+#| label: fig-days
+#| fig-alt: "Horizontal bars compare estimated median days to the next success. Both panels use the same scale."
+#| fig-cap: "Each bar shows the estimated number of days it took for half the cases in that group to reach a successful launch."
+ggplot(typical, aes(days, sector, fill = sector)) +
+  geom_col(width = .52) +
+  geom_text(aes(label = paste(days, "days")), hjust = -.12, size = 3.8, colour = navy) +
+  facet_wrap(vars(track), labeller = as_labeller(panel_names)) + scale_fill_manual(values = sector_colors) +
+  scale_y_discrete(limits = c("Government", "Commercial")) +
+  scale_x_continuous(expand = expansion(mult = c(0, .27))) +
+  labs(title = "How many days passed before half of failure episodes reached a success?",
+       subtitle = "2000 to 2025. Includes episodes still awaiting success at the end of 2025",
+       x = "Estimated median days from the first complete failure to a full success", y = NULL)
+```
+
+**What if the data ends before the provider succeeds again?** A failure in December 2025 had very little time to show a recovery. For the one-year chart, I included only cases I could follow for a full year. For the wait in days, I could use all `r nrow(provider_recovery)` cases. In `r sum(!provider_recovery$recovered)`, I knew how long the provider had gone without a success by December 31, 2025, so I kept those days and left the end date open. That’s what *right censoring* means. If a provider retired the rocket for good, this approach can make its chances of recovery look too high.
+
+## How many tries did it take?
+
+```{r}
+#| label: attempts-table
+typical |>
+  select("Which rocket must succeed?" = track, "Provider sector" = sector, "Failure episodes" = starts,
+         "No later success recorded by Dec. 31, 2025" = unfinished,
+         "Estimated median attempts to success" = attempts) |>
+  knitr::kable(caption = "Launch attempts from a complete failure to the same provider’s next full success, 2000–2025. Attempt one is the first launch after the failure that meets the row’s rocket rule.")
+```
+
+Both groups typically succeeded on their **next attempt**. What differed was the wait for that launch. If a provider's next flight was six months later and it succeeded, I'd count one try and six months of waiting. In the same-design rows, I count only flights of the design that failed.
+
+## Does the one-year recovery rate change if we exclude SpaceX or count partial failures?
+
+```{r}
+#| label: alternate-rules
+# Rebuild the starting cases when partial failures are allowed to start the clock.
+partial_starts <- first_failures(c("failure", "partial_failure")) |> inner_join(any_rocket, by = "launch_id")
+checks <- bind_rows("All providers; start at the first complete failure" = provider_recovery,
+                    "Exclude SpaceX; start at the first complete failure" = filter(provider_recovery, provider_id != "121"),
+                    "All providers; start at the first partial or complete failure" = partial_starts, .id = "Rule") |>
+  one_year() |>
+  summarise(wins = sum(within_year), starts = n(), rate = mean(within_year), .by = c(Rule, sector))
+checks |>
+  mutate(label = sprintf("%d of %d (%s)", wins, starts, percent(rate))) |>
+  select(Rule, sector, label) |>
+  tidyr::pivot_wider(names_from = sector, values_from = label) |>
+  select("Which launches and failures count?" = Rule, "Commercial providers" = Commercial,
+         "Government providers" = Government) |>
+  knitr::kable(caption = "After a failure, how often did the same provider launch successfully within 365 days? Any rocket counts. Each cell shows episodes with a success out of episodes with a full year of follow-up.")
+gaps <- checks |> select(Rule, sector, rate) |>
+  tidyr::pivot_wider(names_from = sector, values_from = rate) |>
+  mutate(points = 100 * (Government - Commercial))
+```
+
+The first row is my starting point. For example, `r rates$wins[1]` of `r rates$starts[1]` means that in `r rates$wins[1]` commercial cases, the provider had a successful launch within a year. The next two rows each change one rule.
+
+With all providers included, government providers led by **`r round(gaps$points[1], 1)` percentage points**. When I took out SpaceX, the lead grew to **`r round(gaps$points[2], 1)` points**. When I kept SpaceX and allowed a partial failure to start the clock, the lead shrank to **`r round(gaps$points[3], 1)` points**.
+
+### Does the stage that failed matter?
+
+I also wanted to see whether the part of the rocket that failed mattered. GCAT sometimes tells us which stage was involved. I grouped codes like S2P and S2I under stage 2. The table shows how many providers’ failure episodes ended in a successful launch within a year, grouped by the stage of the original failure. [GCAT code definitions](https://planet4589.org/space/gcat/web/launch/lcols.html)
+
+```{r}
+#| label: stage-check
+year_data |> filter(track == "Any rocket") |>
+  mutate(stage = case_when(
+    is.na(FailCode) | FailCode %in% c("-", "U", "UX") ~ "Unknown or unconfirmed",
+    grepl("^S[0-9]+", FailCode) ~ sub("^S([0-9]+).*", "Stage \\1", FailCode),
+    TRUE ~ "Other documented code")) |>
+  summarise(label = sprintf("%d/%d (%s)", sum(within_year), n(), percent(mean(within_year))),
+            .by = c(stage, sector)) |>
+  tidyr::pivot_wider(names_from = sector, values_from = label, values_fill = "No cases") |>
+  arrange(stage) |> select("Stage of first complete failure" = stage,
+                           "Commercial providers" = Commercial, "Government providers" = Government) |>
+  knitr::kable(caption = "Within 365 days of a complete failure at each recorded stage, how often did the same provider succeed with any rocket? Cells show recoveries out of failure episodes with a full year of follow-up.")
+```
+
+I’d be careful about ranking the stages. Some rows have just a handful of cases. In a group of seven, one more recovery changes the rate by about 14 percentage points. Some failures also have no confirmed cause.
+
+## Which launches did I count?
+
+I started with `r nrow(raw)` launches in our joined LL2 and GCAT file. I kept launches that stayed below orbit, test launches, and first flights. I followed our team’s rule for the Space Shuttle: count provider 191 as government. I left launches with an unknown sector out of the comparison. For the same-design question, I needed a recorded rocket configuration. A later success can answer more than one earlier case if the provider flew other rockets in between.
+
+```{r}
+#| label: verify-baseline
+flights |>
+  summarise(Launches = n(), Successes = sum(outcome == "success"),
+            "Complete failures" = sum(outcome == "failure"),
+            "Partial failures" = sum(outcome == "partial_failure"), .by = sector) |>
+  arrange(sector) |> rename("Provider sector" = sector) |>
+  knitr::kable(caption = "All eligible commercial and government launches, 2000–2025, before selecting failure episodes. Each launch counts once.")
+```
+
+To reproduce the report, open the team RStudio project and render this file. The folded code under each section shows how the numbers were calculated.
