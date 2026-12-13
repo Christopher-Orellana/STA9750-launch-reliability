@@ -64,7 +64,7 @@ stopifnot(!anyNA(raw$launch_id), !anyDuplicated(raw$launch_id), !anyNA(flights$p
           !anyDuplicated(distinct(flights, provider_id, sector)$provider_id))
 
 navy <- "#112747"
-orange <- "#ae4c0a"
+orange <- "#E17B39"
 cream <- "#f7f4ec"
 sector_colors <- c(Commercial = orange, Government = navy)
 theme_set(theme_minimal(base_size = 13) + theme(

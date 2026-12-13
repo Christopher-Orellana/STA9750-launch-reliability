@@ -1,0 +1,403 @@
+---
+title: "Commercial vs. Government Rocket Launch Reliability"
+subtitle: "Team Rocket | Final Summary Report | 2000-2025"
+author:
+  - Nevena Kolarevic
+  - Nastassjia Durand
+  - Kelly Kim
+  - Andrew Wilber
+  - Christopher Orellana
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-location: right
+    toc-depth: 2
+    toc-title: "In this report"
+    number-sections: false
+    embed-resources: true
+    include-in-header:
+      text: |
+        <style>
+        body { color: #192b3a; line-height: 1.65; }
+        h1, h2, h3 { color: #112747; }
+        h2 { border-bottom: 2px solid #d78b52; padding-bottom: .3rem; }
+        a { color: #ac490a; }
+        .quarto-float-caption { color: #36495b; }
+        </style>
+---
+
+::: {.callout-note title="Team instructions — remove before submitting" collapse="true"}
+
+This is a fill-in template, not a finished report. Replace every `WRITE`, `ADD`, and `REPLACE` prompt with checked findings. The section targets total about 2,000 words; aim for 1,800-2,200 words in the finished report. Keep captions and references concise and check the final word count.
+
+Each teammate writes about **130 words in their own SQ section**, adds their public report link, and fills in the named contribution slots in the shared sections. These shared slots are working notes for the editor, not five extra sections of the final report. Choose one editor to combine them, remove the instructions, and keep one consistent voice.
+
+The **whole report has a 2,000-word budget**: brief answer 100; motivation 200; earlier research 250; data 250; all five SQ findings together 650; combined answer 400; next steps 150. These are section totals, not allowances for each person. Shared notes must replace the shared-section prompts, not be added on top of the budget.
+
+| Teammate | Write your 130-word findings here | Also fill your named slots here |
+|---|---|---|
+| Nevena Kolarevic | SQ1: Outcomes for similar missions | Earlier research; Data; Findings together; References |
+| Nastassjia Durand | SQ2: Changes over time and place | Earlier research; Data; Findings together; References |
+| Kelly Kim | SQ3: Rocket experience | Earlier research; Data; Findings together; References |
+| Andrew Wilber | SQ4: Where failures are concentrated | Earlier research; Data; Findings together; References |
+| Christopher Orellana | SQ5: Recovery after failure | Earlier research; Data; Findings together; References |
+
+Use the exact section headings below to find your slots. Each teammate also supplies a candidate figure inside the note under their SQ. The team selects only the figures that best explain the main answer; not every candidate needs to appear.
+
+**Editor — choose as a team:** [ADD NAME]. This person drafts the shared sections from everyone's contributions, writes the brief answer last, and handles the final word count. The whole team must check the combined analysis and approve the conclusion.
+
+Reuse one or two strong figures from the individual reports. Add a combined-results figure if it helps answer the main question. The figure examples below are inside HTML comments, so the template renders without image files. Replace the examples with your real image paths and captions, then remove the comment markers around the images.
+
+Keep analysis code in the individual reports. This summary should be words, pictures, and only useful tables. Do not claim a result, citation, or completed analysis until the team has verified it.
+
+:::
+
+## Our answer in brief
+
+::: {.callout-note title="Who fills this in — remove before submitting" collapse="true"}
+
+**Editor, after the team agrees on the combined result:** write the 100-word answer here. Use Nevena's checked outcome comparison and the team's combined findings, including any important qualifications from the other SQs. All five teammates check that it represents their results fairly.
+
+:::
+
+<!-- Target: 100 words. Finish this section LAST. -->
+
+[WRITE: Answer the main question in two or three direct sentences. Give the commercial and government success rates, their difference in percentage points, and the years covered. State the most important result from the combined analysis and one limitation that could change how a reader uses the answer. Do not call one sector universally safer based only on a raw average.]
+
+## Why this question matters
+
+::: {.callout-note title="Who fills this in — remove before submitting" collapse="true"}
+
+**Editor:** write one 200-word introduction here. **Each teammate:** add one sentence explaining why your question matters at the start of your own SQ paragraph. Use those five sentences to explain the sequence from launch outcomes to failure recovery. Do not paste five separate introductions here.
+
+:::
+
+<!-- Target: 200 words. Rubric: motivation of the overall and specific questions. -->
+
+Our main question is: **From 2000-2025, how does launch reliability differ between commercial and government providers, and what factors help explain the difference?**
+
+[WRITE: Explain who needs this answer and what decision it could help them make. Describe the real consequences of launch failure without assuming that launch success measures every kind of safety. Define commercial and government by the provider, not by who bought the mission.]
+
+[WRITE: Explain why the five questions belong together. Start with comparable mission outcomes, then consider changes over time and place, rocket experience, and whether failures are concentrated in a few designs. Explain how recovery after failure adds information about what happens after an unsuccessful launch. Say what this set of questions can answer and what remains outside its scope.]
+
+## What earlier research tells us
+
+::: {.callout-note title="Each teammate adds research here — remove before submitting" collapse="true"}
+
+Fill in your named slot with a short source summary, its connection to your result, and a verified link. Put the full reference under **References**. Coordinate sources so these notes do not repeat the same study. The editor turns them into **one 250-word section**, including the gap the team addresses.
+
+- **Nevena:** [ADD: A source on mission differences, launch success, or failure severity. What did it find, and does your comparable-mission result support or differ from it? LINK.]
+- **Nastassjia:** [ADD: A source on changes in launch reliability over time, across countries, or with new providers. How does your pattern compare? LINK.]
+- **Kelly:** [ADD: A source on rocket experience or learning from earlier flights. How does your experience result compare? LINK.]
+- **Andrew:** [ADD: A source on design reliability or recurring failure problems. How does your concentration result compare? LINK.]
+- **Christopher:** [ADD: A source on return to flight or recovery after launch failure. How does your recovery result compare? LINK.]
+
+If you have not found a relevant source, mark it as still needed. Do not invent a citation or claim a source says something you have not checked.
+
+:::
+
+<!-- Target: 250 words. Rubric: engagement with prior literature. -->
+
+[WRITE: Summarize the most relevant earlier research on launch reliability and the factors your team studies. Use verified author or organization names, years, and links. Explain the actual findings, not just the titles. Data documentation alone is not a review of earlier research.]
+
+[WRITE: Identify a specific gap your project addresses, such as a comparison across the team's study period using consistent definitions. Explain which earlier findings your results support, challenge, or extend, and why differences in data or methods might explain disagreement. Do not claim that no previous research exists without checking.]
+
+<!-- Replace this example with real citations in the paragraphs above:
+[AUTHOR OR ORGANIZATION (YEAR), TITLE](REPLACE_WITH_VERIFIED_SOURCE_URL)
+Keep a matching entry in References below.
+-->
+
+## The data and what they can tell us
+
+::: {.callout-note title="Each teammate adds data details here — remove before submitting" collapse="true"}
+
+Fill in your slot with a few factual notes from your completed analysis. These are inputs to **one 250-word data section**, not five methods sections. The editor confirms the common snapshot and keeps the most important details and limitations.
+
+- **Nevena:** [ADD: Which mission categories you compared, how you treated partial failures and severity, your included launch count, and any exclusions.]
+- **Nastassjia:** [ADD: Your time periods, country and new-provider definitions, coverage gaps, and whether all periods use the same shared data.]
+- **Kelly:** [ADD: Your rocket-configuration and prior-flight definitions, how missing early history is handled, and your included launch count.]
+- **Andrew:** [ADD: Your design grouping, how you account for the number of flights, how recurring problems were identified, and missing failure-description limits.]
+- **Christopher:** [ADD: Provider versus same-design recovery definitions, failure-episode count, observation cutoff, and how you keep cases with no observed recovery.]
+
+**All five:** confirm the same shared input snapshot and sector/outcome rules. Explain any SQ-specific sample differences rather than forcing the counts to match.
+
+:::
+
+<!-- Target: 250 words. Rubric: clear data choices, limits, and accessible explanation. -->
+
+[WRITE: Describe Launch Library 2 and Jonathan McDowell's GCAT in plain language, with links and the appropriate credit. Explain why combining them helps answer the main question. State the snapshot or retrieval date, the 2000-2025 study window, that one row represents one launch, and the final number of launches used in the sector comparison. Verify the counts against the exact shared snapshot used by all five members.]
+
+[WRITE: Explain the shared definition: reliability is successful launches divided by all launches with success, failure, or partial-failure outcomes. Partial failures stay in the denominator but are not full successes. Explain the exclusions for unresolved outcomes and unknown sectors, the agreed United Space Alliance classification, and the inclusion of suborbital, test, and maiden flights. Explain why the team repeats comparisons without SpaceX.]
+
+[WRITE: Name the limitations that matter to the answer: coverage and missing records, snapshot-based sector labels, differences in mission mix, small groups, and incomplete follow-up after failures. Explain their effect on conclusions rather than just listing them. An observed difference is not proof that provider sector caused it.]
+
+<!-- Team check, not final report text:
+Use the shared GCAT-joined file and rules in README.md. Do not rerun or alter the
+pipeline just to fill this template. README contains snapshot checks; these are
+checks, not a substitute for confirming the actual analysis inputs. Resolve any
+disagreement about duplicate handling before presenting a final sample count.
+-->
+
+## What each part of the project found
+
+<!-- Target: 650 words total, about 130 words per teammate.
+Each subsection must stand alone: question, reason, data/approach, numerical
+answer, uncertainty/limitation, and implication for the main question.
+Keep the format consistent, but write connected prose rather than six bullets.
+Replace each link placeholder with a stable public individual-report URL.
+Do not link to a local file, a private repository, or a Quarto preview session.
+-->
+
+### SQ1: Outcomes for similar missions — Nevena Kolarevic
+
+::: {.callout-note title="Nevena writes here — remove before submitting" collapse="true"}
+
+**Nevena: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
+
+1. State your question and why similar missions should be compared.
+2. Name the data and the mission categories used in the comparison.
+3. Give the commercial and government results, their group counts, the difference in percentage points, and the uncertainty you estimated.
+4. Explain how partial failures or failure severity affect the result.
+5. End with one limitation and what this tells us about the main sector comparison.
+
+After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
+
+**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+
+Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
+
+:::
+
+[WRITE NEVENA'S 130-WORD FINDINGS PARAGRAPH HERE.]
+
+Individual report: [ADD NEVENA'S PUBLISHED REPORT LINK]
+
+### SQ2: Changes over time and place — Nastassjia Durand
+
+::: {.callout-note title="Nastassjia writes here — remove before submitting" collapse="true"}
+
+**Nastassjia: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
+
+1. State your question about years, countries, and new providers.
+2. Explain which periods and groups you compared.
+3. Give the most important numerical change or contrast, group counts, and the uncertainty you estimated.
+4. Explain whether the overall sector difference hides changes over time or place.
+5. End with one coverage or small-group limitation and its effect on the main answer.
+
+After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
+
+**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+
+Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
+
+:::
+
+[WRITE NASTASSJIA'S 130-WORD FINDINGS PARAGRAPH HERE.]
+
+Individual report: [ADD NASTASSJIA'S PUBLISHED REPORT LINK]
+
+### SQ3: Rocket experience — Kelly Kim
+
+::: {.callout-note title="Kelly writes here — remove before submitting" collapse="true"}
+
+**Kelly: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
+
+1. State your question about experience and launch success.
+2. Explain that experience counts earlier flights of the same configuration.
+3. Give a numerical comparison between experience groups, their launch counts, and the uncertainty you estimated.
+4. Explain the relevant pattern in outcomes or failure types.
+5. End with one limitation, such as missing early history, and what experience helps explain about the sector difference.
+
+After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
+
+**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+
+Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
+
+:::
+
+[WRITE KELLY'S 130-WORD FINDINGS PARAGRAPH HERE.]
+
+Individual report: [ADD KELLY'S PUBLISHED REPORT LINK]
+
+### SQ4: Where failures are concentrated — Andrew Wilber
+
+::: {.callout-note title="Andrew writes here — remove before submitting" collapse="true"}
+
+**Andrew: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
+
+1. State your question about which designs or recurring problems account for failures.
+2. Explain how you allow for designs having different numbers of flights.
+3. Give the main numerical result, including the relevant launch or failure counts and uncertainty or sensitivity to small groups.
+4. Explain whether a few designs drive the sector-wide pattern.
+5. End with one limitation of the failure records and its effect on the main answer.
+
+After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
+
+**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+
+Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
+
+:::
+
+[WRITE ANDREW'S 130-WORD FINDINGS PARAGRAPH HERE.]
+
+Individual report: [ADD ANDREW'S PUBLISHED REPORT LINK]
+
+### SQ5: Recovery after failure — Christopher Orellana
+
+::: {.callout-note title="Christopher writes here — remove before submitting" collapse="true"}
+
+**Christopher: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
+
+1. State your question about time and launches until the next success.
+2. Distinguish the provider's next success from the same design's next success.
+3. Give the main sector comparison, failure-episode counts, and the uncertainty you estimated.
+4. Explain how you kept cases with no recovery observed by the cutoff.
+5. End with what recovery adds to the main answer, while making clear that recovery speed and launch success are different measures.
+
+After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
+
+**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+
+Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
+
+:::
+
+[WRITE CHRISTOPHER'S 130-WORD FINDINGS PARAGRAPH HERE.]
+
+Individual report: [ADD CHRISTOPHER'S PUBLISHED REPORT LINK]
+
+<!-- FIGURE SLOT 1: Use one of the most useful individual figures here, or move
+it directly below the subsection it supports. Avoid five unrelated plots just
+to give each teammate a figure. Use the same sector colors in all figures:
+Commercial = orange (#E17B39); Government = navy (#112747).
+
+![WRITE: A caption that states the finding, explains the groups and units,
+identifies the sample and uncertainty, and credits the data/figure author.](images/REPLACE_key_finding.png){#fig-key-finding fig-alt="WRITE: Describe the main pattern and the uncertainty in everyday language." width=100%}
+-->
+
+## What the findings mean together
+
+::: {.callout-note title="Each teammate contributes to the combined answer here — remove before submitting" collapse="true"}
+
+Each person adds a short evidence note in their slot. Include the result, units, sample, uncertainty, and the specific connection to another SQ. These notes feed **one 400-word combined answer**; they are not extra final paragraphs.
+
+- **Nevena:** [ADD: The sector gap for comparable missions. Explain whether it differs from the raw gap and which mission differences the combined comparison should account for.]
+- **Nastassjia:** [ADD: Whether the sector gap changes across years/countries or new-provider groups. Identify the comparison that could explain or qualify Nevena's overall result.]
+- **Kelly:** [ADD: Whether experience helps explain the sector gap and whether the experience patterns fit Nastassjia's time patterns. Identify a compatible prior-experience measure if the team uses a joint analysis.]
+- **Andrew:** [ADD: How much the overall pattern depends on a few designs or providers. Explain how that changes the interpretation of Nevena's and Kelly's results, including the without-SpaceX comparison if examined.]
+- **Christopher:** [ADD: What recovery adds after a failure occurs, whether the provider and same-design comparisons tell the same story, and how incomplete follow-up limits the conclusion. Do not add recovery days to success rates.]
+
+**Team decision:** [ADD: Which additional combined analysis will be used, who will complete/check it, and where its technical details will be published.]
+
+**Combined-analysis owner:** [ADD: The verified joint result, uncertainty, sample used, and result without SpaceX. Mark this as pending until the analysis is actually completed.]
+
+**Editor:** use the notes and the checked combined result to replace the three writing prompts below. Explain agreements and disagreements, give one quantitative answer, and have every teammate confirm the interpretation. Simply joining the five notes together is not enough.
+
+:::
+
+<!-- Target: 400 words. This is the largest writing rubric item: 20 points.
+A sequence of five summaries is not integration. The Excellent band expects
+additional analysis that combines findings into a comprehensive quantitative
+story. Fill this section only after the team performs and checks that work.
+-->
+
+[WRITE: Give one direct answer to the main question using numerical evidence from the team. Explain how the findings fit together: which explain the overall gap, which show exceptions, and which describe a different part of reliability. Account for all five questions, including any results that disagree.]
+
+[WRITE: Describe the team's additional combined analysis in plain language. State which launches and measures it uses, how it puts comparisons on a fair basis, and the resulting numerical answer with uncertainty. Compare that answer with the original sector gap. Explain whether the conclusion changes when SpaceX is excluded and when reasonable analysis choices change. Link to the technical work that supports this combined result.]
+
+[WRITE: Translate the combined result into a practical takeaway. What should a reader consider besides the sector label? Explain what is supported, what remains uncertain, and why the limitations of the individual analyses matter to the final answer.]
+
+Combined-analysis details: [ADD THE PUBLISHED REPORT AND SECTION LINK]
+
+<!-- Choose ONE suitable integration approach; these are options, not results:
+1. Compare commercial and government outcomes on a common sample, accounting
+   for compatible mission, time/place, and prior-experience measures. If using
+   a joint model, compare it with versions leaving out one measure at a time,
+   as suggested in the instructions. Report prediction checks and uncertainty
+   in the linked technical report. Avoid using information learned after a
+   launch to predict that launch's outcome.
+2. Decompose a clearly defined total into genuinely non-overlapping parts that
+   use the same units and denominator, then calculate the total with uncertainty.
+
+Do not average incompatible SQ percentages or add percentages to recovery days.
+SQ5 is about the aftermath of failure; it is not automatically a predictor of
+whether that same launch succeeds. Explain its distinct contribution. Check
+how SQ4's failure concentration affects the overall sector comparison without
+double-counting launches. Choose the simplest valid analysis for your evidence.
+-->
+
+<!-- FIGURE SLOT 2: Prefer a figure that connects the findings to the overall
+question, such as the raw versus comparable-case sector gap, including the
+without-SpaceX comparison. Label percentage-point differences correctly and
+show uncertainty if estimated. Do not put rates and recovery days on one axis.
+
+![WRITE: State the combined finding, explain what each comparison changes,
+and describe uncertainty and the population covered.](images/REPLACE_combined_findings.png){#fig-combined-findings fig-alt="WRITE: Explain the key comparison and how uncertainty affects the conclusion." width=100%}
+-->
+
+## What should happen next
+
+::: {.callout-note title="Who fills this in — remove before submitting" collapse="true"}
+
+**Each teammate:** identify one follow-up that addresses the limitation in your SQ paragraph. **Editor:** select the one or two most useful follow-ups and write them here in **150 words total**. Explain what new evidence would be needed. The team checks that the recommendations follow from the actual findings.
+
+:::
+
+<!-- Target: 150 words. -->
+
+[WRITE: Recommend one or two next steps that follow directly from the results and limitations. Explain what new data or comparison would be needed and what question it would resolve. Separate a practical recommendation supported now from something that still needs testing. Close with the main answer and its most important qualification.]
+
+## References
+
+::: {.callout-note title="Each teammate adds references here — remove before submitting" collapse="true"}
+
+Paste full citations for the sources you actually used, including the study's author/organization, title, year, and working URL. These slots are collection notes; the editor combines them into one consistent reference list and removes duplicates.
+
+- **Nevena:** [ADD YOUR VERIFIED REFERENCES.]
+- **Nastassjia:** [ADD YOUR VERIFIED REFERENCES.]
+- **Kelly:** [ADD YOUR VERIFIED REFERENCES.]
+- **Andrew:** [ADD YOUR VERIFIED REFERENCES.]
+- **Christopher:** [ADD YOUR VERIFIED REFERENCES.]
+
+**Editor:** also include the shared Launch Library 2 and GCAT data references with appropriate credit. Check that every source cited in the report appears here and each listed reference is used.
+
+:::
+
+[ADD: Full references and working links for every study and data source cited above. Include author or organization, title, year, and URL. Credit Jonathan McDowell's GCAT as required by its license and identify Launch Library 2. Use one consistent style. Do not leave uncited claims about prior research in the final text.]
+
+<!-- If course-wide policy requires an AI disclosure, add an accurate one using
+its required format. This final-summary excerpt does not specify a format.
+-->
+
+::: {.callout-note title="Final team checklist — remove before submitting" collapse="true"}
+
+- [ ] The report answers the main question and explains why every specific question helps.
+- [ ] Each teammate's section gives the approach, data, numbers, uncertainty, and implications.
+- [ ] The team completed a quantitative combined analysis; the conclusion is more than five separate summaries.
+- [ ] Earlier research is discussed, cited, and connected to a specific gap and to our results.
+- [ ] A non-technical reader can understand the terms and what the numbers mean in practice.
+- [ ] Figures support the main answer, use consistent colors and definitions, and show relevant uncertainty and choices.
+- [ ] All figures have readable labels, units, useful captions, alt text, and appropriate credit.
+- [ ] One editor checked the whole report for a consistent voice, definitions, and formatting.
+- [ ] The finished report is about 2,000 words, ideally 1,800-2,200, with no template prompts or team notes left.
+- [ ] Every individual-report link and the combined-analysis link opens publicly and will remain stable through grading.
+- [ ] `summary_report.qmd` and the rendered `docs/summary_report.html` are in the same hosting repository.
+- [ ] The team followed the course's final-project submission process and verified the published page and figures.
+- [ ] The final deadline has been confirmed; the supplied instructions list December 17, 2026 at 11:59 p.m. ET as tentative.
+
+:::
+
+<!-- RENDERING AND HANDOFF — team instructions, not report text:
+The existing _quarto.yml sends output to docs/. From the project terminal run:
+
+quarto render summary_report.qmd --to html --no-clean
+
+This file needs no R execution or new packages. It renders now with placeholders.
+After completing the report, publish the source and rendered file in the same
+repository, including any needed image assets. Each teammate may also post a
+copy, but the instructions do not require everyone to do so. Team members handle
+all commits, pushes, and submission actions themselves.
+-->
