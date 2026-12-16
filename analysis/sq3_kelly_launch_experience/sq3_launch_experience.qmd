@@ -1,0 +1,1922 @@
+---
+title: "STA 9750 Final Individual Report: Learning to Fly"
+subtitle: |
+  Team Rocket\
+  Specific Question 3 · How launch outcomes and failure types change as a rocket design gains experience
+author: "Kelly Kim"
+date: last-modified
+date-format: "MMMM D, YYYY"
+lang: en
+engine: knitr
+format:
+  html:
+    theme: [cosmo, report.scss]
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    toc-title: "On this page"
+    number-sections: true
+    number-depth: 2
+    anchor-sections: true
+    smooth-scroll: true
+    code-fold: true
+    code-tools: true
+    code-copy: true
+    code-overflow: wrap
+    highlight-style: github
+    fig-width: 8
+    fig-height: 5
+    fig-dpi: 150
+    fig-align: center
+    lightbox: auto
+    fig-cap-location: top
+    tbl-cap-location: top
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+knitr:
+  opts_chunk:
+    dev: "ragg_png"
+    dev.args:
+      bg: "transparent"
+---
+
+# Learning to Fly: Do Rockets Get Better With Experience?
+
+Team Rocket's overarching question (OQ) is:
+
+> **From 2000–2025, how does the reliability of launches differ between commercial and government providers, and what factors drive and help explain the difference?**
+
+Our team summary found the two sectors nearly tied, with about 95% of launches succeeding in each. But a close score can hide a real difference: if commercial providers flew mostly brand-new rockets, a commercial “disadvantage” would really be an experience disadvantage. So *experience* is the first factor to take into account.
+
+::: {.callout-tip title="My specific question (SQ3)"}
+**How do outcomes and failure types change as a rocket design gains experience, and does experience explain any of the commercial–government difference?**
+:::
+
+Guikema and Paté-Cornell (2005) used a Bayesian model to estimate that a new rocket’s first flight fails about one time in three. This made me wonder if that early risk looks different for commercial and government providers, and whether it explains the gap between them.
+
+I compare launches from **2000 to 2025**, but count each rocket's earlier flights back to **1957**. I also check two things that could make rockets *look* like they learn when they don't: failing rockets getting cancelled, and the “commercial” label mixing start-ups with government-designed rockets.
+
+The analysis uses three sources: the team's shared file (built from [Launch Library 2](https://thespacedevs.com/llapi), or LL2), Jonathan McDowell's [General Catalog of Artificial Space Objects (GCAT)](https://planet4589.org/space/gcat/) and, as an independent cross-check, Wikipedia. Let's dive right in!
+
+# Data Acquisition
+
+::: {.callout-note title="Information on Caching" collapse="true"}
+Every source is downloaded once and saved in `data/`. This matters most for LL2, the database behind the team file: its free tier allows 15 requests an hour, so a fresh pull takes about two hours, which starting from the team's saved file avoids. The Wikipedia crawler also waits three seconds between articles to avoid being blocked.
+
+:::
+
+```{r}
+#| label: setup
+#| code-summary: "Loading Packages and Helper Functions"
+
+# Packages used in this report
+required_pkgs <- c(
+  "tidyverse", "gt", "scales", "lubridate", "httr2", "jsonlite", "fs",
+  "here", "rvest", "xml2", "survival", "patchwork", "ggiraph"
+)
+missing_pkgs <- setdiff(required_pkgs, rownames(installed.packages()))
+if (length(missing_pkgs) > 0) install.packages(missing_pkgs)
+
+library(tidyverse)
+library(gt)
+library(scales)
+library(lubridate)
+library(survival) # clogit() for the within-design learning rate
+library(patchwork) # side-by-side figure panels
+library(ggiraph) # interactive growth chart
+# httr2, jsonlite, rvest, fs and xml2 are called as pkg::fun() inside the
+# functions below, so it is always clear which package does what.
+
+set.seed(9750) # makes every bootstrap interval reproducible
+# Cache folder at the repository root (git-ignored), per the team README
+data_dir <- here::here("data")
+n_boot <- 500 # bootstrap replicates per interval
+
+# Team palette, shared with the group slides and Christopher's SQ5 report:
+# orange = commercial, navy = government.
+lineage_levels <- c(
+  "Start-up commercial", "Government-designed commercial", "Government"
+)
+team_colours <- c(
+  "Start-up commercial" = "#E17B39",
+  "Government-designed commercial" = "#1F7A8C", # teal: distinct from orange
+  "Government" = "#112747",
+  "Commercial" = "#E17B39"
+)
+phase_levels <- c("Flights 1–5", "Flight 6+")
+phase_colours <- set_names(c("#E9A877", "#112747"), phase_levels)
+
+# Shared ggplot theme: quiet grid, left-aligned titles, text colours that
+# match the page stylesheet (report.scss).
+theme_report <- function() {
+  theme_minimal(base_size = 14) +
+    theme(
+      plot.title = element_text(face = "bold", size = 16, colour = "#112747"),
+      plot.title.position = "plot",
+      plot.subtitle = element_text(colour = "#4A5664"),
+      plot.caption = element_text(colour = "#4A5664", hjust = 0, size = 11),
+      plot.caption.position = "plot",
+      axis.text = element_text(colour = "#4A5664"),
+      axis.title = element_text(colour = "#1D2733"),
+      panel.grid.major = element_line(colour = "#E3DDD1", linewidth = 0.4),
+      panel.grid.minor = element_blank(),
+      strip.text = element_text(face = "bold", colour = "#112747", hjust = 0),
+      plot.background = element_rect(fill = "transparent", colour = NA),
+      panel.background = element_rect(fill = "transparent", colour = NA),
+      legend.position = "bottom"
+    )
+}
+theme_set(theme_report())
+
+# Formatters for inline numbers, so every number in the text is computed.
+as_pct <- function(x, digits = 0) percent(x, accuracy = 10^-digits)
+as_pts <- function(x, digits = 1) {
+  paste(
+    number(100 * x, accuracy = 10^-digits, style_positive = "plus"),
+    "points"
+  )
+}
+as_range <- function(lo, hi, fmt = as_pct) paste0(fmt(lo), " to ", fmt(hi))
+
+# One shared gt style so every table looks the same.
+style_table <- function(tbl) {
+  tbl |>
+    tab_options(
+      heading.align = "left",
+      table.font.size = px(14),
+      table.background.color = "#FFFFFF",
+      column_labels.font.weight = "bold",
+      row_group.font.weight = "bold",
+      table.border.top.color = "#112747",
+      table.border.top.width = px(3),
+      column_labels.border.bottom.color = "#E17B39",
+      source_notes.font.size = px(12),
+      data_row.padding = px(6)
+    )
+}
+```
+
+## Data Acquisition - GCAT
+
+GCAT lists every orbital launch attempt since 1957. I use its launch list, rocket table and organization table. GCAT records *where* a rocket failed, but not whether a launch was commercial or government, which comes from the team file. The functions below turn the launch list into a flight history with a running count of earlier flights.
+
+```{r}
+#| label: fn-gcat
+#| code-summary: "Functions for Reading GCAT and Building the Flight History"
+# Download (once) and read one GCAT tab-separated table
+#
+# GCAT files have a header line that starts with "#", a second "# Updated ..."
+# line, fields padded with spaces, and "-" for missing values.
+#
+# @param file File name, e.g. "launch.tsv".
+# @param url  Full download URL.
+# @param dir  Cache folder. The file is only downloaded if it is not there.
+# @return A tibble with every column read as character.
+read_gcat <- function(file, url, dir) {
+  fs::dir_create(dir)
+  path <- fs::path(dir, file)
+  if (!fs::file_exists(path)) {
+    utils::download.file(url, path, mode = "wb", quiet = TRUE)
+  }
+  lines <- readr::read_lines(path)
+  header <- lines[1] |>
+    stringr::str_remove("^#") |>
+    stringr::str_split("\t") |>
+    purrr::pluck(1) |>
+    stringr::str_trim()
+  body <- lines[!stringr::str_detect(lines, "^#")]
+  readr::read_tsv(I(paste(body, collapse = "\n")),
+    col_names = header,
+    col_types = readr::cols(.default = readr::col_character()),
+    na = c("", "-"), trim_ws = TRUE, quote = ""
+  )
+}
+
+# Map a GCAT FailCode to a failure family
+#
+# Codes such as "S2P" mean stage 2, propulsion. Definitions follow GCAT's
+# "Launch Success Fractions" page. "*" and "?" (uncertain) are dropped.
+fail_family <- function(code) {
+  code <- stringr::str_remove_all(code, "[*?]")
+  mode <- stringr::str_match(code, "^S\\d([A-Z]?)")[, 2]
+  dplyr::case_when(
+    is.na(code) ~ NA_character_,
+    code %in% c("U", "UX") ~ "Unknown",
+    stringr::str_detect(code, "^A[DL]") ~ "Accidental destruct",
+    code %in% c("PA", "PG", "PI", "PP") ~ "Payload insertion",
+    mode == "P" ~ "Propulsion",
+    mode == "G" ~ "Guidance / software",
+    mode == "S" ~ "Stage separation",
+    mode == "I" ~ "Ignition",
+    mode %in% c("R", "U", "E", "B") ~ "Other engine / electrical",
+    TRUE ~ "Other"
+  )
+}
+
+# Build the full GCAT orbital launch history with experience counts
+#
+# Keeps orbital and deep-space attempts that left the pad, attaches the rocket
+# family and LEO capacity, and counts EARLIER attempts at three levels:
+# configuration (Falcon 9 / FT5), vehicle (Falcon 9) and family (all
+# Falcon 9s).
+#
+# @param gcat_launch,gcat_lv Tables from read_gcat().
+# @return One row per orbital attempt since 1957, in time order.
+build_orbital <- function(gcat_launch, gcat_lv) {
+  # LEO capacity is often blank (0) for a specific variant, so fall back to the
+  # largest value listed for the same vehicle name, then the family median.
+  cap <- gcat_lv |>
+    dplyr::mutate(
+      leo = suppressWarnings(as.numeric(LEO_Capacity)),
+      leo = dplyr::if_else(leo > 0, leo, NA_real_)
+    )
+  name_cap <- cap |>
+    dplyr::summarise(
+      leo_name = suppressWarnings(max(leo, na.rm = TRUE)),
+      .by = LV_Name
+    ) |>
+    dplyr::mutate(
+      leo_name = dplyr::if_else(is.finite(leo_name), leo_name, NA_real_)
+    )
+  family_cap <- cap |> dplyr::summarise(
+    leo_family = stats::median(leo, na.rm = TRUE),
+    .by = LV_Family
+  )
+
+  lv <- cap |>
+    dplyr::distinct(LV_Name, LV_Variant, .keep_all = TRUE) |>
+    dplyr::select(LV_Name, LV_Variant, LV_Family, leo)
+
+  gcat_launch |>
+    dplyr::transmute(
+      launch_tag = Launch_Tag,
+      jd = as.numeric(Launch_JD),
+      year = as.integer(stringr::str_sub(Launch_Date, 1, 4)),
+      lv_type = LV_Type,
+      variant = stringr::str_remove_all(Variant, "\\?"),
+      agency = Agency,
+      launch_code = LaunchCode,
+      fail_code = FailCode
+    ) |>
+    dplyr::filter(
+      stringr::str_detect(launch_code, "^[OD]"), # orbital / deep space
+      !stringr::str_detect(launch_code, "^.[EAZ]"), # left the pad
+      !is.na(jd)
+    ) |>
+    dplyr::left_join(
+      lv,
+      by = c("lv_type" = "LV_Name", "variant" = "LV_Variant")
+    ) |>
+    dplyr::mutate(family = dplyr::coalesce(LV_Family, lv_type)) |>
+    dplyr::left_join(name_cap, by = c("lv_type" = "LV_Name")) |>
+    dplyr::left_join(family_cap, by = c("family" = "LV_Family")) |>
+    dplyr::mutate(
+      leo_kg = dplyr::coalesce(leo, leo_name, leo_family),
+      t_utc = lubridate::as_datetime((jd - 2440587.5) * 86400),
+      config = dplyr::if_else(is.na(variant), lv_type,
+        paste(lv_type, variant, sep = " / ")
+      ),
+      gcat_fail = as.integer(stringr::str_detect(launch_code, "^.F")),
+      fail_type = fail_family(fail_code),
+      fail_stage = as.integer(stringr::str_match(fail_code, "^S(\\d)")[, 2])
+    ) |>
+    dplyr::arrange(jd, launch_tag) |>
+    dplyr::mutate(config_prior = dplyr::row_number() - 1, .by = config) |>
+    dplyr::mutate(vehicle_prior = dplyr::row_number() - 1, .by = lv_type) |>
+    dplyr::mutate(family_prior = dplyr::row_number() - 1, .by = family) |>
+    dplyr::mutate(
+      config_debut_year = dplyr::first(year),
+      config_lifetime = dplyr::n(), .by = config
+    )
+}
+```
+
+```{r}
+#| label: load-gcat-data
+#| code-summary: "Loading GCAT Data into R"
+gcat_url <- "https://planet4589.org/space/gcat/tsv"
+gcat_dir <- fs::path(data_dir, "gcat")
+gcat_launch <- read_gcat(
+  "launch.tsv", file.path(gcat_url, "launch/launch.tsv"), gcat_dir
+)
+gcat_lv <- read_gcat("lv.tsv", file.path(gcat_url, "tables/lv.tsv"), gcat_dir)
+gcat_orgs <- read_gcat(
+  "orgs.tsv", file.path(gcat_url, "tables/orgs.tsv"), gcat_dir
+)
+# The second header line records when the catalog was last updated.
+gcat_stamp <- read_lines(fs::path(gcat_dir, "launch.tsv"), n_max = 2)[2] |>
+  str_remove("^#\\s*")
+
+# Every orbital attempt since 1957, with running experience counts per
+# vehicle, configuration and family (see build_orbital()).
+orbital <- build_orbital(gcat_launch, gcat_lv)
+
+# Example for the text: R-7 family flights before the first 2005 launch.
+r7_prior_2005 <- orbital |>
+  filter(family == "R-7", year == 2005) |>
+  pull(family_prior) |>
+  min()
+```
+
+## Data Acquisition - Team Shared File
+
+The team's shared file, `master_launches_2000_2025_gcat.csv`, is my starting point: one row per 2000–2025 launch from LL2 with its outcome, sector, target orbit and the GCAT launch tag our team matched. I use that tag to link each launch to GCAT's full history, because otherwise a 2005 Soyuz would look new even though its design family had already flown **`{r} comma(r7_prior_2005)`** times.
+
+The function below downloads the file from the team's GitHub repository and applies the team's baseline rules.
+
+```{r}
+#| label: fn-team
+#| code-summary: "Functions for Loading the Team File"
+# Load a file from the team's shared data repository
+#
+# Follows the team README: use a local copy in data/project/ if there is one;
+# otherwise download it from the (private) data repository, which needs a
+# GitHub token with access in the GITHUB_PAT environment variable.
+#
+# @param file File name in the data repository.
+# @param dir  Local folder for the copy (git-ignored).
+# @return The CSV as a tibble.
+load_team_file <- function(file = "master_launches_2000_2025_gcat.csv",
+                           dir = here::here("data", "project")) {
+  fs::dir_create(dir)
+  path <- fs::path(dir, file)
+  if (!fs::file_exists(path)) {
+    team_repo <- "nd-10036/STA9750-launch-reliability-data"
+    token <- Sys.getenv("GITHUB_PAT")
+    if (!nzchar(token)) {
+      stop("Put ", file, " in ", dir, " or set GITHUB_PAT for ", team_repo, ".")
+    }
+    httr2::request("https://api.github.com/repos") |>
+      httr2::req_url_path_append(team_repo, "contents") |>
+      httr2::req_url_path_append(file) |>
+      httr2::req_headers(
+        Authorization = paste("Bearer", token),
+        Accept = "application/vnd.github.raw"
+      ) |>
+      httr2::req_user_agent("STA 9750 course project (CUNY Baruch)") |>
+      httr2::req_perform(path = path)
+  }
+  readr::read_csv(path, show_col_types = FALSE)
+}
+
+# Apply the team's baseline rules (team README, "Start your SQ here")
+#
+# Provider 191 (United Space Alliance) moves to government; only launches
+# with a success / failure / partial-failure outcome and a known sector stay.
+team_baseline <- function(master) {
+  master |>
+    dplyr::mutate(
+      analysis_sector = dplyr::if_else(
+        provider_id %in% "191", "government", sector
+      )
+    ) |>
+    dplyr::filter(
+      analysis_eligible,
+      analysis_sector %in% c("commercial", "government")
+    )
+}
+```
+
+```{r}
+#| label: load-team-file
+#| code-summary: "Loading the Team's Shared File into R"
+# team_baseline() applies the team README rules, so my reconciliation below
+# compares against exactly the sample the team analyzes.
+team <- load_team_file("master_launches_2000_2025_gcat.csv") |>
+  team_baseline()
+```
+
+## Data Acquisition - Wikipedia
+
+To check GCAT against another source, I scraped Wikipedia's comparison tables of current and retired rockets with `rvest`. They list launch counts but not failures, so I also built a small crawler that reads the success and failure counts from each rocket's article infobox.
+
+```{r}
+#| label: fn-wiki
+#| code-summary: "Functions for Scraping Wikipedia and Crawling Rocket Articles"
+# Scrape (once) a Wikipedia "comparison of launch systems" page
+#
+# Works for both "Comparison_of_orbital_launch_systems" (rockets in service
+# or in flight testing) and "Comparison_of_retired_orbital_launch_systems".
+# The page is cached as HTML so the report always parses the same snapshot.
+# Tables are picked by their column headers, not their position, because the
+# page layout changes over time. Footnote markers like "[12]" are removed.
+# Each rocket's article link is kept so crawl_wiki_infoboxes() can follow it.
+#
+# @param dir  Cache folder.
+# @param page Wikipedia page title.
+# @return One row per rocket: vehicle, article URL, manufacturer, LEO payload
+#   (kg), orbital launches (incl. failures), first and last flight year.
+read_wiki_launchers <- function(dir,
+                                page = "Comparison_of_orbital_launch_systems") {
+  fs::dir_create(dir)
+  path <- fs::path(dir, paste0(stringr::str_to_lower(page), ".html"))
+  if (!fs::file_exists(path)) {
+    httr2::request("https://en.wikipedia.org/wiki") |>
+      httr2::req_url_path_append(page) |>
+      httr2::req_user_agent("STA 9750 course project (CUNY Baruch)") |>
+      httr2::req_perform(path = path)
+  }
+  strip <- function(x) {
+    x |>
+      stringr::str_remove_all("\\[[^]]*\\]") |>
+      stringr::str_squish()
+  }
+  leading <- function(x) {
+    strip(x) |>
+      stringr::str_extract("^[\\d,]+") |>
+      readr::parse_number()
+  }
+  year_in <- \(x) as.integer(stringr::str_extract(x, "\\d{4}"))
+
+  parse_one <- function(node) {
+    t <- rvest::html_table(node, header = FALSE)
+    names(t) <- make.unique(paste(t[1, ], t[2, ])) # two header rows
+    launches_col <- grep("Orbital|Launches", names(t))
+    if (length(launches_col) == 0) {
+      return(NULL) # e.g. the "upcoming" table has no launch counts
+    }
+    date_cols <- grep("[Dd]ate|First|Latest", names(t))
+    t <- t[-(1:2), ]
+
+    # Article link for each vehicle name. Read from the first cell of every row;
+    # rows that share a spanned vehicle cell simply reuse the same name.
+    article_link <- paste(
+      "a[href^='https://en.wikipedia.org/wiki/'],",
+      "a[href^='/wiki/']"
+    )
+    links <- rvest::html_elements(node, "tr") |>
+      purrr::map(\(tr) {
+        cell <- rvest::html_element(tr, "td, th")
+        a <- rvest::html_element(cell, article_link)
+        tibble::tibble(
+          vehicle = strip(rvest::html_text2(cell)),
+          url = rvest::html_attr(a, "href")
+        )
+      }) |>
+      purrr::list_rbind() |>
+      dplyr::filter(!is.na(url)) |>
+      dplyr::mutate(
+        url = stringr::str_remove(url, "#.*$"),
+        url = stringr::str_replace(
+          url, "^/wiki/", "https://en.wikipedia.org/wiki/"
+        )
+      ) |>
+      dplyr::distinct(vehicle, .keep_all = TRUE)
+
+    tibble::tibble(
+      vehicle = strip(t[[1]]),
+      manufacturer = strip(t[[3]]),
+      leo_kg_wiki = leading(t[[5]]),
+      launches_wiki = leading(t[[launches_col[1]]]),
+      first_wiki = year_in(t[[date_cols[1]]]),
+      last_wiki = year_in(t[[date_cols[length(date_cols)]]])
+    ) |>
+      dplyr::left_join(links, by = "vehicle")
+  }
+
+  rvest::read_html(path) |>
+    rvest::html_elements("table.wikitable") |>
+    purrr::map(parse_one) |>
+    purrr::list_rbind() |>
+    dplyr::distinct(vehicle, .keep_all = TRUE)
+}
+
+# Crawl each rocket's Wikipedia article and read its infobox
+#
+# This is non-tabular scraping: the infobox is a list of label/value pairs
+# ("Success(es)", "Failure(s)", "Status", ...) whose values mix totals with
+# per-variant breakdowns, e.g. "708 FT: 690 v1.1: 14". Only the lead section
+# of each article is requested through the MediaWiki parse API (it holds the
+# infobox), redirects are followed, and every response is cached as its own
+# file. Uncached requests are spaced three seconds apart to be polite; a page
+# that fails to download is skipped and fetched again on the next run.
+#
+# @param urls Article URLs from read_wiki_launchers().
+# @param dir  Cache folder for one HTML file per article.
+# @return One row per article: title, status text, total launches,
+#   successes, failures and partial failures (the first number in each field).
+crawl_wiki_infoboxes <- function(urls, dir) {
+  fs::dir_create(dir)
+  first_num <- function(x) {
+    x |>
+      stringr::str_remove_all("\\[[^]]*\\]") |>
+      stringr::str_extract("\\d[\\d,]*") |>
+      readr::parse_number()
+  }
+
+  fetch_lead <- function(url) {
+    title <- utils::URLdecode(stringr::str_remove(url, "^.*/wiki/"))
+    file_name <- stringr::str_replace_all(title, "[^A-Za-z0-9]+", "_")
+    path <- fs::path(dir, paste0(file_name, ".html"))
+    if (!fs::file_exists(path)) {
+      resp <- tryCatch(
+        httr2::request("https://en.wikipedia.org/w/api.php") |>
+          httr2::req_url_query(
+            action = "parse", page = title, prop = "text", section = 0,
+            redirects = 1, format = "json", formatversion = 2
+          ) |>
+          httr2::req_user_agent("STA 9750 course project (CUNY Baruch)") |>
+          # Wikipedia answers 429 when we go too fast; httr2 then waits for the
+          # server's Retry-After time before trying again.
+          httr2::req_retry(
+            max_tries = 8,
+            is_transient = \(r) httr2::resp_status(r) %in% c(429, 503)
+          ) |>
+          httr2::req_perform(),
+        error = \(e) NULL # network hiccup: skip now, retry on the next run
+      )
+      Sys.sleep(3)
+      if (is.null(resp)) {
+        return(NULL) # nothing cached, so it is fetched next time
+      }
+      body <- httr2::resp_body_json(resp)
+      writeLines(if (is.null(body$parse$text)) "" else body$parse$text, path)
+    }
+    list(title = title, path = path)
+  }
+
+  read_infobox <- function(page) {
+    if (is.null(page)) {
+      return(NULL)
+    }
+    html <- paste(readLines(page$path, warn = FALSE), collapse = "\n")
+    if (!nzchar(html)) {
+      return(NULL)
+    }
+    box <- rvest::html_element(rvest::read_html(html), "table.infobox")
+    if (inherits(box, "xml_missing")) {
+      return(NULL)
+    }
+    # Inline <style> blocks would otherwise leak CSS into the label text.
+    xml2::xml_remove(rvest::html_elements(box, "style"))
+    rows <- rvest::html_elements(box, "tr")
+    kv <- tibble::tibble(
+      label = rvest::html_text2(rvest::html_element(rows, "th")),
+      value = rvest::html_text2(rvest::html_element(rows, "td"))
+    ) |>
+      dplyr::filter(!is.na(label), !is.na(value))
+    field <- \(pattern) kv$value[stringr::str_detect(kv$label, pattern)][1]
+    tibble::tibble(
+      article = page$title,
+      status = field("^Status"),
+      total_ib = first_num(field("^Total launches")),
+      successes_ib = first_num(field("^Success")),
+      failures_ib = first_num(field("^Failure")),
+      partials_ib = first_num(field("^Partial"))
+    )
+  }
+
+  unique(stats::na.omit(urls)) |>
+    purrr::map(fetch_lead) |>
+    purrr::map(read_infobox) |>
+    purrr::list_rbind()
+}
+
+# Match Wikipedia rockets to GCAT vehicle names and compare
+#
+# Names are normalized (lower case, punctuation removed, "Long March" ->
+# "Chang Zheng", GCAT's romanization). Only exact normalized matches are kept,
+# because a sub-variant row (e.g. "Long March 3B/E / YZ-1") would otherwise be
+# compared with the whole parent vehicle's history.
+#
+# @param wiki    Output of read_wiki_launchers().
+# @param orbital Output of build_orbital().
+compare_wiki_gcat <- function(wiki, orbital) {
+  norm <- function(x) {
+    x |>
+      stringr::str_replace_all("Long March", "Chang Zheng") |>
+      stringr::str_replace_all("\\+", "plus") |> # keeps Minotaur IV+ distinct
+      stringr::str_remove("\\(.*\\)") |>
+      stringr::str_to_lower() |>
+      stringr::str_remove_all("[^a-z0-9]")
+  }
+
+  gcat_vehicles <- orbital |>
+    dplyr::mutate(key = norm(lv_type)) |>
+    dplyr::summarise(
+      gcat_name = dplyr::first(lv_type),
+      launches_gcat = dplyr::n(),
+      first_gcat = min(year),
+      leo_kg_gcat = stats::median(leo_kg, na.rm = TRUE),
+      .by = key
+    )
+
+  wiki |>
+    dplyr::mutate(key = norm(vehicle)) |>
+    dplyr::left_join(gcat_vehicles, by = "key")
+}
+```
+
+```{r}
+#| label: load-wikipedia-data
+#| code-summary: "Scraping Wikipedia Tables and Crawling Rocket Articles"
+wiki_dir <- fs::path(data_dir, "wiki")
+wiki <- read_wiki_launchers(wiki_dir)
+wiki_retired <- read_wiki_launchers(
+  wiki_dir, "Comparison_of_retired_orbital_launch_systems"
+)
+
+# Crawl only the articles of rockets that match a GCAT vehicle: every request
+# then feeds the cross-check, and Wikipedia receives fewer requests.
+wiki_matched <- bind_rows(wiki, wiki_retired) |>
+  distinct(vehicle, .keep_all = TRUE) |>
+  compare_wiki_gcat(orbital) |>
+  filter(!is.na(gcat_name), !is.na(url))
+infobox <- crawl_wiki_infoboxes(
+  wiki_matched$url, fs::path(wiki_dir, "articles")
+) |>
+  mutate(url = paste0("https://en.wikipedia.org/wiki/", article))
+```
+
+The table below summarizes every source and what I use it for.
+
+```{r}
+#| label: tbl-sources
+#| tbl-cap: "Data sources"
+#| code-summary: "Creating the Data Sources Table"
+tibble(
+  Source = c(
+    "Team shared file (built from Launch Library 2)",
+    "GCAT launch list (J. McDowell)",
+    "GCAT launch-vehicle table",
+    "GCAT organization table",
+    "Wikipedia comparison pages (current + retired)",
+    "Wikipedia rocket articles"
+  ),
+  Access = c(
+    "Private GitHub repository (API)",
+    rep("Static web file (TSV)", 3),
+    "Scraped HTML tables",
+    "Crawled infoboxes (MediaWiki API)"
+  ),
+  Rows = c(
+    nrow(team), nrow(gcat_launch), nrow(gcat_lv), nrow(gcat_orgs),
+    nrow(wiki) + nrow(wiki_retired), nrow(infobox)
+  ),
+  Use = c(
+    "Each launch's outcome, sector, target orbit and GCAT launch tag",
+    "Full flight history since 1957; failure stage and mode",
+    "Rocket family; payload capacity to low Earth orbit (size class)",
+    "Who first flew each rocket family (business or government)",
+    "Cross-checking launch counts, first flights and size",
+    "Cross-checking failure counts"
+  )
+) |>
+  gt() |>
+  fmt_integer(Rows) |>
+  cols_label(Use = "What I use it for") |>
+  tab_source_note(paste(
+    "Team file rows are after the team's baseline rules. GCAT snapshot:",
+    gcat_stamp
+  )) |>
+  style_table()
+```
+
+# Data Cleaning and Preparation
+
+## Linking the Team File to GCAT's History
+
+I join the team file to GCAT on the launch tag the team already matched. Launches with no tag, or that GCAT says weren't orbital attempts (such as pad abort tests), drop out on purpose.
+
+```{r}
+#| label: fn-debut
+#| code-summary: "Function for Finding Who First Flew Each Rocket Family"
+# Who first flew each rocket family, and what kind of organization were they?
+#
+# GCAT organization Class: B = business, C = civil government, D = defence.
+family_debut <- function(orbital, gcat_orgs) {
+  org_class <- gcat_orgs |>
+    dplyr::distinct(Code, .keep_all = TRUE) |>
+    dplyr::select(Code, Class)
+  orbital |>
+    dplyr::slice_min(jd, n = 1, with_ties = FALSE, by = family) |>
+    dplyr::transmute(family,
+      family_debut_year = year,
+      family_debut_org = stringr::str_extract(agency, "^[^/]+")
+    ) |>
+    dplyr::left_join(dplyr::rename(org_class, family_debut_class = Class),
+      by = c("family_debut_org" = "Code")
+    )
+}
+```
+
+## Defining Experience
+
+**Experience** is how many times the same rocket **configuration** (such as Falcon 9 Block 5) had already tried to reach orbit, counted in GCAT; a big upgrade starts the count over. Flight 1 is the *maiden flight*. Other decisions:
+
+- **Early flights** are a configuration's first five; flight 6 onward is *later*. This is the same “infancy” window Guikema and Paté-Cornell (2005) used.
+- **Size** is how much a rocket can lift to low Earth orbit: small (under 2 tonnes), medium (2–20 tonnes) or heavy (over 20 tonnes).
+
+- **Lineage**: if GCAT lists the first operator of a commercial rocket's family as a business, it's a **start-up** rocket; otherwise it came from a government program.
+- **Team rules** come with the team's baseline: partial failures count as failures, Private and Multinational providers are left out, and United Space Alliance (the Space Shuttle's operator) counts as *government*.
+
+```{r}
+#| label: fn-size
+#| code-summary: "Function for Size Classes"
+# Rocket size class from GCAT LEO capacity (kg):
+# small < 2 t, medium 2-20 t, heavy > 20 t
+size_class <- function(leo_kg) {
+  dplyr::case_when(
+    is.na(leo_kg) | leo_kg == 0 ~ NA_character_,
+    leo_kg < 2000 ~ "Small (< 2 t)",
+    leo_kg <= 20000 ~ "Medium (2–20 t)",
+    TRUE ~ "Heavy (> 20 t)"
+  )
+}
+```
+
+```{r}
+#| label: prepare-launches
+#| code-summary: "Preparing the Analysis Data Set"
+# Who first flew each rocket family: a business or a government.
+debut_class <- family_debut(orbital, gcat_orgs)
+
+# Keep the team-file columns I need, then attach GCAT's history through the
+# launch tag the team already matched. inner_join() keeps orbital attempts only.
+launches <- team |>
+  transmute(
+    ll2_id = launch_id,
+    net = as_datetime(net),
+    provider_id = as.character(provider_id),
+    provider = provider_name,
+    sector = str_to_title(analysis_sector), # capitalized, as in the figures
+    outcome, orbit_name, prior_flights,
+    launch_tag = Launch_Tag
+  ) |>
+  inner_join(orbital, by = "launch_tag") |>
+  filter(between(year(net), 2000, 2025)) |>
+  left_join(debut_class, by = "family") |>
+  mutate(
+    fail = as.integer(outcome != "success"), # team rule: partials count
+    flight_no = config_prior + 1, # flight 1 is the maiden flight
+    # A design's first five flights are the "young rocket" window.
+    phase = factor(
+      if_else(flight_no <= 5, phase_levels[1], phase_levels[2]),
+      phase_levels
+    ),
+    # Commercial rockets whose family was first flown by a business (GCAT
+    # organization class "B") are start-ups; every other commercial rocket
+    # descends from a government programme.
+    lineage = case_when(
+      sector == "Government" ~ "Government",
+      family_debut_class == "B" ~ "Start-up commercial",
+      .default = "Government-designed commercial"
+    ),
+    lineage = factor(lineage, lineage_levels),
+    size = size_class(leo_kg),
+    launch_year = year(net),
+    spacex = provider_id == "121" # LL2 agency id for SpaceX
+  )
+```
+
+## What the Orbital Filter Drops
+
+Let's see what linking to GCAT removed, and whether that changes the sector gap.
+
+```{r}
+#| label: tbl-qc
+#| tbl-cap: >-
+#|   From the team's baseline sample to the launches analyzed here
+#| code-summary: "Counting What the Orbital Filter Drops"
+# Team sample with the same sector labels and failure flag as `launches`
+team_flown <- team |>
+  transmute(
+    ll2_id = launch_id,
+    sector = str_to_title(analysis_sector),
+    fail = as.integer(outcome != "success"),
+    drop_reason = case_when(
+      is.na(Launch_Tag) ~ "no_tag",
+      !Launch_Tag %in% orbital$launch_tag ~ "not_orbital",
+      .default = "kept"
+    )
+  )
+
+# Launch counts and success rates by sector
+sector_rates <- function(d) {
+  summarise(d, n = n(), success = mean(fail == 0), .by = sector)
+}
+success_gap <- function(rates) {
+  commercial <- rates$success[rates$sector == "Commercial"]
+  government <- rates$success[rates$sector == "Government"]
+  commercial - government
+}
+team_rates <- sector_rates(team_flown)
+orbital_rates <- sector_rates(launches)
+
+# Failure rate among the commercial launches that the orbital filter drops
+dropped_fail <- team_flown |>
+  filter(sector == "Commercial", !ll2_id %in% launches$ll2_id) |>
+  summarise(fail_rate = mean(fail)) |>
+  pull(fail_rate)
+
+# How often the team file (LL2) and GCAT agree that a launch failed
+agree <- mean((launches$fail == 1) == (launches$gcat_fail == 1))
+
+qc_counts <- function(sector_name) {
+  in_sector <- filter(team_flown, sector == sector_name)
+  c(
+    nrow(in_sector),
+    sum(in_sector$drop_reason == "no_tag"),
+    sum(in_sector$drop_reason == "not_orbital"),
+    sum(launches$sector == sector_name)
+  )
+}
+
+tibble(
+  Step = c(
+    "Team shared file, team baseline rules",
+    "…dropped: no GCAT launch tag",
+    "…dropped: GCAT says not an orbital attempt (suborbital, abort tests)",
+    "Analyzed here: orbital launches with full GCAT history"
+  ),
+  Commercial = qc_counts("Commercial"),
+  Government = qc_counts("Government"),
+  Gap = c(success_gap(team_rates), NA, NA, success_gap(orbital_rates))
+) |>
+  gt() |>
+  fmt_integer(c(Commercial, Government)) |>
+  fmt(Gap, fns = \(x) if_else(is.na(x), "", as_pts(x, 2))) |>
+  cols_label(Gap = "Success-rate gap (Com − Gov)") |>
+  tab_style(
+    cell_text(indent = px(18)),
+    cells_body(columns = Step, rows = 2:3)
+  ) |>
+  tab_style(cell_text(weight = "bold"), cells_body(rows = 4)) |>
+  tab_source_note(sprintf(
+    paste(
+      "The team file (LL2) and GCAT agree on whether a launch failed for %s",
+      "of analyzed launches. Disagreements are definitional: e.g. Columbia",
+      "(2003) reached orbit (GCAT success) but was lost on re-entry (LL2",
+      "failure). The analysis uses the team's outcome."
+    ),
+    as_pct(agree, 1)
+  )) |>
+  style_table()
+```
+
+Dropping non-orbital flights widens the commercial lead from `{r} as_pts(success_gap(team_rates), 2)` to **`{r} as_pts(success_gap(orbital_rates), 1)`**, because `{r} as_pct(dropped_fail)` of the dropped commercial test flights failed or partly failed.
+
+## Cross-Checking GCAT Against Wikipedia
+
+GCAT is curated by one person, so let's check it against Wikipedia, which is written by many people.
+
+```{r}
+#| label: wiki-check
+#| code-summary: "Comparing GCAT With Wikipedia"
+# "Within 10%" allows at least one launch of slack for rockets with few
+# flights; "small" means under 2 t to low Earth orbit, as in the analysis.
+wiki_cmp <- compare_wiki_gcat(wiki, orbital) |>
+  filter(!is.na(gcat_name), !is.na(launches_wiki)) |>
+  mutate(
+    diff = launches_gcat - launches_wiki,
+    within10 = abs(diff) <= pmax(1, 0.1 * launches_wiki),
+    small_wiki = leo_kg_wiki < 2000,
+    small_gcat = leo_kg_gcat < 2000
+  )
+size_cmp <- filter(wiki_cmp, !is.na(small_wiki), !is.na(small_gcat))
+size_miss <- filter(size_cmp, small_wiki != small_gcat)
+
+# Do the size mismatches matter? Share of their launches by government.
+miss_sector <- launches |>
+  filter(lv_type %in% size_miss$gcat_name) |>
+  summarise(gov = mean(sector == "Government")) |>
+  pull(gov)
+
+# Infobox outcomes vs. GCAT. One article can cover several GCAT vehicles, so
+# GCAT counts are summed per article. Articles whose launch totals differ by
+# more than 10% describe a different set of rockets and are set aside.
+gcat_vehicle <- orbital |>
+  summarise(gcat_n = n(), gcat_f = sum(gcat_fail), .by = lv_type)
+outcome_cmp <- wiki_matched |>
+  distinct(url, gcat_name) |>
+  left_join(gcat_vehicle, by = c("gcat_name" = "lv_type")) |>
+  summarise(gcat_n = sum(gcat_n), gcat_f = sum(gcat_f), .by = url) |>
+  inner_join(infobox, by = "url") |>
+  filter(!is.na(successes_ib)) |>
+  mutate(
+    # An infobox without a failures or partials field reports none.
+    across(c(failures_ib, partials_ib), \(v) coalesce(v, 0)),
+    wiki_n = successes_ib + failures_ib + partials_ib,
+    same_scope = abs(gcat_n - wiki_n) <= pmax(1, 0.1 * wiki_n)
+  )
+outcome_ok <- filter(outcome_cmp, same_scope)
+```
+
+Of `{r} nrow(wiki)` rockets in service, `{r} nrow(wiki_cmp)` match a GCAT name exactly, and their launch counts agree within 10% for **`{r} as_pct(mean(wiki_cmp$within10))`**; most gaps come from naming. Size classes agree for `{r} as_pct(mean(size_cmp$small_wiki == size_cmp$small_gcat))` of `{r} nrow(size_cmp)` rockets, and `{r} as_pct(miss_sector)` of the mismatches' launches are by government providers, which the lineage comparison doesn't use. For the `{r} nrow(outcome_ok)` crawled articles covering the same rockets as GCAT, failure counts agree within one failure for **`{r} as_pct(mean(abs(outcome_ok$gcat_f - outcome_ok$failures_ib) <= 1))`**, so GCAT's failure record holds up too.
+
+::: {.callout-note title="Show the rockets where the two sources disagree" collapse="true"}
+```{r}
+#| label: tbl-wiki
+#| tbl-cap: >-
+#|   Rockets where GCAT and Wikipedia disagree by more than 10% on launch
+#|   count, or on size class
+#| code-summary: "Listing the Disagreements"
+wiki_cmp |>
+  filter(!within10 | coalesce(small_wiki != small_gcat, FALSE)) |>
+  select(
+    vehicle, gcat_name, launches_wiki, launches_gcat, leo_kg_wiki, leo_kg_gcat
+  ) |>
+  gt() |>
+  fmt_integer(-c(vehicle, gcat_name)) |>
+  sub_missing(missing_text = "–") |>
+  tab_spanner("Launches", c(launches_wiki, launches_gcat)) |>
+  tab_spanner("Capacity to LEO (kg)", c(leo_kg_wiki, leo_kg_gcat)) |>
+  cols_label(
+    vehicle = "Rocket (Wikipedia)", gcat_name = "GCAT name",
+    launches_wiki = "Wikipedia", launches_gcat = "GCAT",
+    leo_kg_wiki = "Wikipedia", leo_kg_gcat = "GCAT"
+  ) |>
+  tab_source_note(paste(
+    "Wikipedia page cached on first run; GCAT counts include all orbital",
+    "attempts in the snapshot."
+  )) |>
+  style_table()
+```
+:::
+
+## Validation Summary
+
+```{r}
+#| label: tbl-validation
+#| tbl-cap: "Data checks run before the analysis"
+#| code-summary: "Running the Validation Checks"
+# `%in% TRUE` turns an NA result into a visible failure, not a silent pass.
+checks <- tribble(
+  ~check, ~passed, ~detail,
+  "One row per LL2 launch",
+  !anyDuplicated(launches$ll2_id), paste(comma(nrow(launches)), "launches"),
+  "All launches fall in 2000–2025",
+  all(between(launches$launch_year, 2000, 2025)), "",
+  "Every launch has a flight number of 1 or more",
+  all(launches$flight_no >= 1), "",
+  "Every launch has a lineage",
+  !anyNA(launches$lineage), "",
+  "Each GCAT launch is used only once",
+  !anyDuplicated(launches$launch_tag), "",
+  "Every launch is an orbital attempt in GCAT",
+  all(str_detect(launches$launch_code, "^[OD]")), "",
+  "Every launch has a sector",
+  !anyNA(launches$sector), "",
+  "Every team-file launch is accounted for",
+  nrow(team_flown) == nrow(launches) + sum(team_flown$drop_reason != "kept"),
+  paste(comma(nrow(team_flown)), "in the team sample")
+) |>
+  mutate(passed = passed %in% TRUE)
+
+checks |>
+  mutate(passed = if_else(passed, "✔ Pass", "✘ Fail")) |>
+  gt() |>
+  cols_label(check = "Check", passed = "Result", detail = "Detail") |>
+  style_table()
+```
+
+**`{r} sum(checks$passed)` of `{r} nrow(checks)` checks passed validation!**
+
+# Exploratory Data Analysis
+
+## How often does a brand-new rocket succeed on its first flight?
+
+To answer this, I compare the maiden-flight success of every new rocket type since 1960, by decade and size.
+
+The vertical lines are **95% Wilson intervals**: a longer line means a less certain rate, usually because few rockets debuted that decade. I pivoted to Wilson intervals because the usual standard-error formula gave ranges above 100% for 3 of the 14 points.
+
+```{r}
+#| label: fn-wilson
+#| code-summary: "Function for Wilson Intervals"
+# 95% Wilson score interval for x successes out of n
+#
+# Better than the usual p ± 1.96·SE when p is near 0 or 1, which is where
+# launch success rates live.
+wilson <- function(x, n, z = 1.96) {
+  p <- x / n
+  d <- 1 + z^2 / n
+  ctr <- (p + z^2 / (2 * n)) / d
+  hw <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / d
+  tibble::tibble(lo = ctr - hw, hi = ctr + hw)
+}
+```
+
+```{r}
+#| label: fig-debuts
+#| fig-cap: >-
+#|   Maiden-flight success of every new orbital vehicle since 1960, by decade
+#|   and size
+#| fig-alt: >-
+#|   Line chart of maiden-flight success rate by decade from the 1960s to the
+#|   2020s, with one line for small rockets and one for medium and heavy
+#|   rockets. Both mostly stay between 70% and 90% until the 2020s, when small
+#|   rockets drop sharply and larger rockets do not.
+#| fig-height: 4.6
+#| code-summary: "Plotting Maiden-Flight Success by Decade"
+# A maiden flight is the first flight of a new GCAT vehicle type (not a minor
+# variant). The 1950s cover only 1957-59, so they are left out.
+debuts <- orbital |>
+  filter(vehicle_prior == 0, year <= 2025, !is.na(leo_kg)) |>
+  mutate(
+    decade = paste0(floor(year / 10) * 10, "s"),
+    size2 = if_else(
+      leo_kg < 2000, "Small (< 2 t to orbit)", "Medium & heavy"
+    )
+  ) |>
+  filter(decade != "1950s") |>
+  summarise(n = n(), succ = sum(1 - gcat_fail), .by = c(decade, size2)) |>
+  mutate(rate = succ / n, wilson(succ, n))
+decade_rate <- function(dec, size) {
+  debuts$rate[debuts$decade == dec & debuts$size2 == size]
+}
+
+ggplot(debuts, aes(decade, rate, colour = size2, group = size2)) +
+  geom_line(position = position_dodge(0.35), alpha = 0.5) +
+  geom_pointrange(
+    aes(ymin = lo, ymax = hi),
+    position = position_dodge(0.35)
+  ) +
+  # Sample sizes along the bottom, one row per size class
+  geom_text(
+    aes(
+      label = paste0("n=", n),
+      y = if_else(size2 == "Medium & heavy", 0.09, 0.03)
+    ),
+    size = 3.4, show.legend = FALSE
+  ) +
+  scale_y_continuous(labels = percent, limits = c(0, 1)) +
+  scale_colour_manual(
+    values = c(
+      "Small (< 2 t to orbit)" = "#E17B39", "Medium & heavy" = "#112747"
+    ),
+    name = NULL
+  ) +
+  labs(
+    x = NULL, y = "Maiden flights that succeeded",
+    title = "Small rockets' debuts collapsed in the 2020s",
+    subtitle = "Points are success rates with 95% Wilson intervals",
+    caption = paste(
+      "Source: GCAT. A new vehicle is a new GCAT vehicle type",
+      "(e.g. Falcon 9), not a minor variant."
+    )
+  )
+```
+
+Until the 2010s, maiden flights succeeded about 70% to 90% of the time. The 2020s broke that pattern for *small rockets* only: just **`{r} as_pct(decade_rate("2020s", "Small (< 2 t to orbit)"))`** succeeded, versus **`{r} as_pct(decade_rate("2020s", "Medium & heavy"))`** for larger rockets. Looking further into it, this lines up with the small-launcher boom of companies such as Astra, Virgin Orbit and several Chinese start-ups.
+
+## Are young commercial rockets all alike?
+
+This leads me to wonder whether the commercial rockets flying their first few flights are all the same kind of rocket.
+
+```{r}
+#| label: eda-numbers
+#| code-summary: "Describing Early Commercial Flights"
+# Size mix and timing of early (flights 1-5) commercial launches by lineage
+early_commercial <- launches |>
+  filter(phase == phase_levels[1], lineage != "Government") |>
+  summarise(
+    small = mean(size == "Small (< 2 t)", na.rm = TRUE),
+    year = median(launch_year),
+    .by = lineage
+  )
+small_share <- function(l) {
+  early_commercial$small[early_commercial$lineage == l]
+}
+early_year <- function(l) {
+  early_commercial$year[early_commercial$lineage == l]
+}
+
+# Share of "start-up" early flights that are Atlas V or Delta IV
+atlas_delta <- launches |>
+  filter(phase == phase_levels[1], lineage == "Start-up commercial") |>
+  summarise(share = mean(str_detect(family, "Atlas|Delta")))
+```
+
+They are not. Small rockets make up `{r} as_pct(small_share("Start-up commercial"))` of start-ups' early flights but `{r} as_pct(small_share("Government-designed commercial"))` of government-designed commercial rockets', and start-ups' early flights came later (median `{r} early_year("Start-up commercial")` vs. `{r} early_year("Government-designed commercial")`). So a fair comparison has to hold size and era fixed.
+
+It's also odd that `{r} as_pct(atlas_delta$share)` of "start-up" early flights are Atlas V and Delta IV. Taking a closer look, GCAT lists Lockheed Martin and Boeing as their *first* operators, even though the U.S. Air Force **paid** for their development. I analyze both issues further in @sec-lineage.
+
+# Analysis
+
+## Do rockets get better with experience?
+
+A **learning curve** shows the success rate at each flight number; @fig-curve, part A, shows one per sector.
+
+```{r}
+#| label: learning
+#| code-summary: "Building the Learning Curves"
+# Flight-number buckets get wider as flights accumulate, so each bucket keeps
+# enough launches for a stable rate.
+flight_bucket <- function(f) {
+  cut(
+    f, c(0, 1, 2, 5, 10, 25, 100, Inf),
+    labels = c("1", "2", "3–5", "6–10", "11–25", "26–100", "100+")
+  )
+}
+
+# (a) Pooled learning curve by sector, 2000-2025
+curve_sector <- launches |>
+  mutate(b = flight_bucket(flight_no)) |>
+  summarise(n = n(), succ = sum(1 - fail), .by = c(sector, b)) |>
+  mutate(rate = succ / n, wilson(succ, n))
+
+# (b) Survivorship check on the full GCAT history: hold the set of designs
+# fixed by keeping only designs that eventually flew 10+ or 20+ times.
+history <- orbital |>
+  filter(year <= 2025) |>
+  mutate(fail = gcat_fail, flight_no = config_prior + 1) |>
+  add_count(config, name = "lifetime")
+
+cohorts <- tribble(
+  ~set, ~min_life,
+  "All designs", 1,
+  "Designs that reached 10+ flights", 10,
+  "Designs that reached 20+ flights", 20
+)
+cohort_launches <- function(set, min_life) {
+  history |>
+    filter(flight_no <= 10, lifetime >= min_life) |>
+    mutate(set = set)
+}
+
+curve_cohort <- cohorts |>
+  pmap(cohort_launches) |>
+  map(\(d) {
+    d |>
+      mutate(b = flight_bucket(flight_no)) |>
+      summarise(n = n(), succ = sum(1 - fail), .by = c(set, b))
+  }) |>
+  list_rbind() |>
+  mutate(rate = succ / n, wilson(succ, n), set = factor(set, cohorts$set))
+```
+
+```{r}
+#| label: fig-curve
+#| fig-cap: >-
+#|   Success rate by flight number of the rocket configuration (95% Wilson
+#|   intervals)
+#| fig-alt: >-
+#|   Two-panel chart of launch success rate by flight number. Panel A shows
+#|   commercial and government launches from 2000 to 2025 rising along nearly
+#|   the same curve. Panel B follows only designs that reached 10 or 20
+#|   flights; their curves are flatter but still rise from flight 1 to flight
+#|   10.
+#| fig-height: 5.2
+#| code-summary: "Plotting the Learning Curves"
+curve_panel <- function(d, colour_var, colours) {
+  ggplot(
+    d, aes(b, rate, colour = {{ colour_var }}, group = {{ colour_var }})
+  ) +
+    geom_line(position = position_dodge(0.4), alpha = 0.5) +
+    geom_pointrange(
+      aes(ymin = lo, ymax = hi),
+      position = position_dodge(0.4), size = 0.35
+    ) +
+    scale_colour_manual(values = colours, name = NULL) +
+    scale_y_continuous(labels = percent, limits = c(0.55, 1)) +
+    theme(axis.text.x = element_text(size = 10))
+}
+
+panel_sector <- curve_panel(
+  curve_sector, sector, team_colours[c("Commercial", "Government")]
+) +
+  labs(
+    x = "Flight number", y = "Success rate",
+    title = "A. By sector, 2000–2025",
+    subtitle = "Both sectors climb the same curve"
+  )
+
+# One-hue ramp (light to dark) for the nested cohorts
+panel_cohort <- curve_panel(
+  curve_cohort, set, c("#D99A6C", "#B8561F", "#6E2E05")
+) +
+  guides(colour = guide_legend(ncol = 1)) +
+  labs(
+    x = "Flight number", y = NULL,
+    title = "B. Survivorship check",
+    subtitle = "Same designs, since 1957"
+  )
+
+panel_sector + panel_cohort +
+  plot_layout(widths = c(1.35, 1)) +
+  plot_annotation(
+    caption = paste(
+      "Sources: team file from Launch Library 2 (outcome, sector);",
+      "GCAT (flight history, panel B outcomes)."
+    )
+  )
+```
+
+Both sectors climb the same curve. To sum it up in one number, I use a **learning rate**, borrowed from Wright (1936), who found that each time a factory *doubled* its airplane output, the cost per plane fell by a steady percentage. Here, it's how much the odds of failure drop each time a design's flight count doubles.
+
+Failures are rare, so every rate here could have come out differently by chance. I show how much with uncertainty ranges from resampling **whole rocket designs** many times, since one design's flights share the same strengths and flaws.
+
+```{r}
+#| label: fn-boot
+#| code-summary: "Functions for the Cluster Bootstrap and the Learning Rate"
+# Cluster bootstrap: resample whole designs, not single launches
+#
+# Launches of the same rocket are not independent (they share a design), so
+# each replicate draws designs with replacement and keeps all their launches.
+#
+# @param d       Launch-level data.
+# @param stat_fn Function(data) returning a tibble with columns term, value.
+# @param n_boot  Number of replicates.
+# @param cluster Column that identifies a design.
+cluster_boot <- function(d, stat_fn, n_boot = 500, cluster = "config") {
+  ids <- unique(d[[cluster]])
+  purrr::map(seq_len(n_boot), \(b) {
+    pick <- tibble::tibble(!!cluster := sample(ids, replace = TRUE))
+    resample <- dplyr::inner_join(
+      pick, d,
+      by = cluster, relationship = "many-to-many"
+    )
+    stat_fn(resample)
+  }) |>
+    purrr::list_rbind()
+}
+
+# Point estimate plus 95% percentile interval from cluster_boot()
+boot_summary <- function(d, stat_fn, n_boot = 500, cluster = "config") {
+  est <- stat_fn(d)
+  boot <- cluster_boot(d, stat_fn, n_boot, cluster)
+  boot |>
+    dplyr::summarise(
+      lo = stats::quantile(value, .025, na.rm = TRUE),
+      hi = stats::quantile(value, .975, na.rm = TRUE), .by = term
+    ) |>
+    dplyr::right_join(dplyr::rename(est, estimate = value), by = "term") |>
+    dplyr::relocate(term, estimate)
+}
+
+# Learning rate: % cut in the odds of failure each time flight count doubles
+#
+# Fits logit P(fail) = a + b log2(flight) within each group; rate = 1 - exp(b).
+# Borrowed from Wright's (1936) learning curve for aircraft costs.
+learning_stat <- function(d, group = "sector", flight = "flight_no") {
+  d |>
+    dplyr::mutate(f = .data[[flight]]) |>
+    dplyr::group_by(term = as.character(.data[[group]])) |>
+    dplyr::group_modify(\(x, k) {
+      fit <- suppressWarnings(
+        stats::glm(fail ~ log2(f), family = stats::binomial, data = x)
+      )
+      tibble::tibble(value = 1 - exp(stats::coef(fit)[[2]]))
+    }) |>
+    dplyr::ungroup()
+}
+```
+
+```{r}
+#| label: learning-rates
+#| code-summary: "Estimating Learning Rates"
+# Pooled learning rate by sector; the bootstrap resamples whole designs.
+lr_sector <- boot_summary(launches, learning_stat, n_boot = n_boot)
+
+# Within-design learning: conditional logistic regression stratified by
+# configuration, so each rocket is only compared with its own other flights.
+within_lr <- function(d) {
+  fit <- clogit(fail ~ log2(flight_no) + strata(config), data = d)
+  conf_int <- confint(fit)
+  tibble(
+    estimate = 1 - exp(coef(fit)[[1]]),
+    lo = 1 - exp(conf_int[2]),
+    hi = 1 - exp(conf_int[1])
+  )
+}
+lr_within <- launches |>
+  group_by(term = sector) |>
+  group_modify(\(d, k) within_lr(d)) |>
+  ungroup()
+
+# Fixed cohorts: same flights 1-10 window, only designs that survived to
+# 10 or 20 flights. If learning were pure selection, the rate would vanish.
+lr_cohort <- cohorts |>
+  pmap(cohort_launches) |>
+  map(\(d) {
+    boot_summary(
+      d, \(x) learning_stat(x, group = "set"),
+      n_boot = n_boot
+    )
+  }) |>
+  list_rbind()
+
+# Share of the all-designs learning rate that disappears in the 20+ cohort
+cohort_drop <- 1 - lr_cohort$estimate[3] / lr_cohort$estimate[1]
+```
+
+```{r}
+#| label: tbl-learning
+#| tbl-cap: >-
+#|   Learning rate: the percentage cut in the odds of failure each time a
+#|   design's flight count doubles
+#| code-summary: "Creating the Learning-Rate Table"
+bind_rows(
+  mutate(lr_sector, method = "Pooled curve, 2000–2025 (cluster bootstrap)"),
+  mutate(
+    lr_within,
+    method = "Within each design, 2000–2025 (conditional logit)"
+  ),
+  mutate(lr_cohort, method = "Flights 1–10, full history (cluster bootstrap)")
+) |>
+  gt(groupname_col = "method", rowname_col = "term") |>
+  fmt_percent(c(estimate, lo, hi), decimals = 0) |>
+  cols_merge(c(lo, hi), pattern = "{1} to {2}") |>
+  cols_label(estimate = "Learning rate", lo = "95% interval") |>
+  data_color(
+    columns = estimate,
+    palette = c("#FBE9DC", "#E17B39"),
+    domain = c(0, 0.5)
+  ) |>
+  tab_source_note(paste(
+    "Bootstrap intervals resample whole rocket configurations, because",
+    "launches of one design are not independent."
+  )) |>
+  style_table()
+```
+
+Across all 2000–2025 launches, each doubling of flights cuts the odds of failure by **`{r} as_pct(lr_sector$estimate[1])`** for commercial and **`{r} as_pct(lr_sector$estimate[2])`** for government rockets, and the two ranges overlap almost completely (@tbl-learning).
+
+### Or is it just survivorship?
+
+The immediate question is whether this is just [survivorship bias](https://en.wikipedia.org/wiki/Survivorship_bias): rockets that fail early get cancelled, so a curve could rise even if no rocket ever improved. I tested this two ways:
+
+1. **Follow the same rockets.** In @fig-curve, part B, I keep only designs that went on to fly at least 10 or 20 times. The curve gets flatter but doesn't disappear: the learning rate falls from `{r} as_pct(lr_cohort$estimate[1])` to `{r} as_pct(lr_cohort$estimate[3])`, so roughly **`{r} as_pct(cohort_drop)`** of the apparent early learning is survivorship.
+2. **Compare each rocket only with itself.** A *conditional logistic regression* compares each rocket only with its own other flights, giving `{r} as_pct(lr_within$estimate[1])` for commercial and `{r} as_pct(lr_within$estimate[2])` for government rockets.
+
+So, rockets really do improve with experience and **the two sectors learn at the same pace**.
+
+## Does experience explain the sector gap?
+
+Could the gap still come from experience, if one sector simply flies more young rockets? To check, I use a **Kitagawa decomposition**, which splits the gap into two parts that add up to the total: one from the sectors' different mix of young and mature rockets, and one from differences in reliability at the same flight number.
+
+```{r}
+#| label: fn-kitagawa
+#| code-summary: "Function for the Kitagawa Decomposition"
+# Kitagawa (1955) decomposition of the commercial − government success gap
+#
+# Splits the gap into an "experience mix" part (different shares of young and
+# mature rockets) and a "reliability at equal experience" part.
+#
+# @param k Column holding the experience stage.
+kitagawa_stat <- function(d, k = "stage4") {
+  t <- d |>
+    dplyr::summarise(
+      n = dplyr::n(), r = mean(1 - fail),
+      .by = c(sector, dplyr::all_of(k))
+    ) |>
+    dplyr::mutate(w = n / sum(n), .by = sector) |>
+    dplyr::select(-n) |>
+    tidyr::pivot_wider(
+      names_from = sector, values_from = c(r, w),
+      values_fill = list(w = 0)
+    ) |>
+    dplyr::mutate(
+      r_Commercial = dplyr::coalesce(r_Commercial, r_Government),
+      r_Government = dplyr::coalesce(r_Government, r_Commercial)
+    )
+  # Symmetric (midpoint) weights, so the two parts add up to the total gap.
+  mix <- with(t, sum(
+    (w_Commercial - w_Government) * (r_Commercial + r_Government) / 2
+  ))
+  rate <- with(t, sum(
+    (r_Commercial - r_Government) * (w_Commercial + w_Government) / 2
+  ))
+  tibble::tibble(
+    term = c("Experience mix", "Reliability at equal experience", "Total gap"),
+    value = c(mix, rate, mix + rate)
+  )
+}
+```
+
+```{r}
+#| label: decomposition
+#| code-summary: "Decomposing the Sector Gap"
+# Four experience stages for the decomposition: young, established, mature
+# and very mature designs.
+launches <- launches |>
+  mutate(
+    stage4 = cut(
+      flight_no, c(0, 5, 25, 100, Inf),
+      labels = c("1–5", "6–25", "26–100", "100+")
+    )
+  )
+
+decomp <- bind_rows(
+  boot_summary(launches, kitagawa_stat, n_boot = n_boot) |>
+    mutate(sample = "All launches"),
+  boot_summary(filter(launches, !spacex), kitagawa_stat, n_boot = n_boot) |>
+    mutate(sample = "Excluding SpaceX")
+) |>
+  mutate(
+    term = factor(
+      term,
+      rev(c("Total gap", "Experience mix", "Reliability at equal experience"))
+    )
+  )
+decomp_value <- function(sample_name, term_name, col = "estimate") {
+  decomp[[col]][decomp$sample == sample_name & decomp$term == term_name]
+}
+```
+
+```{r}
+#| label: fig-decomp
+#| fig-cap: >-
+#|   Kitagawa decomposition of the commercial − government success-rate gap
+#|   (95% cluster-bootstrap intervals)
+#| fig-alt: >-
+#|   Dot plot with intervals showing the commercial minus government success-
+#|   rate gap and its two parts, experience mix and reliability at equal
+#|   experience, for all launches and excluding SpaceX. The experience-mix part
+#|   sits near zero in both panels.
+#| fig-height: 3.6
+#| code-summary: "Plotting the Decomposition"
+ggplot(decomp, aes(estimate, term)) +
+  geom_vline(xintercept = 0, colour = "grey55") +
+  geom_errorbar(
+    aes(xmin = lo, xmax = hi),
+    width = 0.2, colour = "grey40", orientation = "y"
+  ) +
+  geom_point(aes(colour = estimate > 0), size = 3.5, show.legend = FALSE) +
+  facet_wrap(~sample) +
+  scale_colour_manual(values = c(`TRUE` = "#E17B39", `FALSE` = "#112747")) +
+  scale_x_continuous(
+    labels = \(x) paste0(number(100 * x, style_positive = "plus"), " pts")
+  ) +
+  labs(
+    x = paste(
+      "Contribution to the gap",
+      "(percentage points; positive favors commercial)"
+    ),
+    y = NULL,
+    title = "Experience mix explains none of the sector gap"
+  )
+```
+
+Experience mix explains almost none of the gap (@fig-decomp): only **`{r} as_pts(decomp_value("All launches", "Experience mix"), 1)`** of a total `{r} as_pts(decomp_value("All launches", "Total gap"))`, whose 95% range includes zero.
+
+That's because experience works in **both directions** for the commercial sector: more brand-new rockets pull its success rate down, and more highly experienced ones like Falcon 9 pull it back up. So experience explains why a single rocket improves, but not why one sector does better.
+
+## Two Kinds of "Commercial" {#sec-lineage}
+
+The decomposition treats “commercial” as one group, but some providers fly rockets they designed themselves, like SpaceX and Rocket Lab, while others sell government-designed rockets, such as Arianespace's Ariane 5. This is **lineage**.
+
+```{r}
+#| label: fig-lineage
+#| fig-cap: >-
+#|   Success in a configuration's first five flights (orange) and later flights
+#|   (navy), by lineage and rocket size, 2000–2025 (95% Wilson intervals)
+#| fig-alt: >-
+#|   Dot plot of success rates in a design's first five flights and in later
+#|   flights for start-up commercial, government-designed commercial and
+#|   government rockets, in three panels: all sizes, small rockets, and medium
+#|   and heavy rockets. Start-up rockets have the lowest early success and the
+#|   highest later success, with the widest gap among small rockets.
+#| fig-height: 4.8
+#| code-summary: "Plotting Success by Lineage and Size"
+lineage_tbl <- launches |>
+  mutate(
+    size2 = if_else(
+      size == "Small (< 2 t)", "Small rockets", "Medium & heavy rockets"
+    )
+  ) |>
+  filter(!is.na(size2)) |>
+  bind_rows(mutate(launches, size2 = "All sizes")) |>
+  mutate(
+    size2 = factor(
+      size2, c("All sizes", "Small rockets", "Medium & heavy rockets")
+    )
+  ) |>
+  summarise(n = n(), succ = sum(1 - fail), .by = c(size2, lineage, phase)) |>
+  mutate(rate = succ / n, wilson(succ, n))
+
+# Look-ups for the numbers quoted in the text
+lineage_rate <- function(size_name, l, p) {
+  with(lineage_tbl, rate[size2 == size_name & lineage == l & phase == p])
+}
+rate_all_sizes <- function(l, p) lineage_rate("All sizes", l, p)
+rate_small <- function(l, p) lineage_rate("Small rockets", l, p)
+
+ggplot(lineage_tbl, aes(rate, fct_rev(lineage), colour = phase)) +
+  geom_errorbar(
+    aes(xmin = lo, xmax = hi),
+    width = 0, linewidth = 0.9, alpha = 0.6, orientation = "y",
+    position = position_dodge(0.45)
+  ) +
+  geom_point(size = 3.2, position = position_dodge(0.45)) +
+  facet_wrap(~size2) +
+  scale_colour_manual(values = phase_colours, name = NULL) +
+  scale_x_continuous(labels = percent, breaks = c(0.5, 0.75, 1)) +
+  coord_cartesian(xlim = c(0.4, 1)) +
+  guides(colour = guide_legend(reverse = TRUE)) +
+  theme(panel.spacing = unit(1.5, "lines")) +
+  labs(
+    x = "Launch success rate", y = NULL,
+    title = paste(
+      "Start-up rockets pay the most early,",
+      "then become the most reliable"
+    ),
+    subtitle = "The early penalty is concentrated in small rockets"
+  )
+```
+
+This is the most shocking pattern of my analysis (@fig-lineage): **start-up commercial rockets** succeed only **`{r} as_pct(rate_all_sizes("Start-up commercial", phase_levels[1]))`** of the time in their first five flights, the worst of the three groups. After that, they sky rocket to **`{r} as_pct(rate_all_sizes("Start-up commercial", phase_levels[2]), 1)`**, the highest success rate! Government-designed commercial rockets barely change (`{r} as_pct(rate_all_sizes("Government-designed commercial", phase_levels[1]))` → `{r} as_pct(rate_all_sizes("Government-designed commercial", phase_levels[2]))`), possibly because a government program had already done their testing and fixing.
+
+### Is it lineage, or something else?
+
+The question here isn't whether start-ups end up more reliable, but whether they **improve more**. So I take each group's improvement from early to later flights and subtract one from the other, a [difference-in-differences](https://en.wikipedia.org/wiki/Difference_in_differences).
+
+```{r}
+#| label: fn-did
+#| code-summary: "Functions for Difference-in-Differences and Orbit Classes"
+# Difference-in-differences in success rate
+#
+# (treated, later − treated, early) − (control, later − control, early).
+# Used to ask whether start-up rockets improve MORE than rockets with a
+# government pedigree, rather than just whether they end up better.
+#
+# @param group,treated,control Column and its two levels to compare.
+# @param phase,early,late      Column and its two levels for before/after.
+did_stat <- function(d, group = "lineage", treated, control, phase = "phase",
+                     early = "Flights 1–5", late = "Flight 6+") {
+  r <- d |>
+    dplyr::summarise(r = mean(1 - fail), .by = dplyr::all_of(c(group, phase)))
+  get <- \(g, p) r$r[r[[group]] == g & r[[phase]] == p]
+  gain_t <- get(treated, late) - get(treated, early)
+  gain_c <- get(control, late) - get(control, early)
+  tibble::tibble(
+    term = c(
+      "Improvement: treated", "Improvement: control",
+      "Difference-in-differences"
+    ),
+    value = c(gain_t, gain_c, gain_t - gain_c)
+  )
+}
+
+# Group LL2 target orbits into three difficulty classes
+#
+# A rough proxy for mission difficulty: reaching geostationary transfer or
+# leaving Earth orbit asks more of the upper stage than low Earth orbit.
+# Missing orbits stay "Unknown" so those launches are not dropped.
+orbit_class <- function(orbit_name) {
+  low_earth <- c("Low Earth Orbit", "Sun-Synchronous Orbit", "Polar Orbit")
+  beyond_earth <- "Helio|Lunar|Mars|Jupiter|Venus|Asteroid|L1|L2|Escape"
+  dplyr::case_when(
+    is.na(orbit_name) ~ "Unknown",
+    orbit_name %in% low_earth ~ "Low Earth",
+    stringr::str_detect(orbit_name, beyond_earth) ~ "Beyond Earth orbit",
+    orbit_name == "Suborbital" ~ "Unknown",
+    TRUE ~ "High Earth (GTO, GEO, MEO)"
+  )
+}
+```
+
+```{r}
+#| label: lineage-did
+#| code-summary: >-
+#|   Difference-in-Differences, Robustness Checks and Adjusted Model
+commercial <- filter(launches, lineage != "Government")
+did_row <- function(d, treated = "Start-up commercial",
+                    control = "Government-designed commercial") {
+  boot_summary(
+    d, \(x) did_stat(x, treated = treated, control = control),
+    n_boot = n_boot
+  ) |>
+    filter(term == "Difference-in-differences")
+}
+
+# Each check re-runs the comparison on a sample that removes one objection
+# raised in the EDA (era, SpaceX, borderline lineage, rocket size).
+robust_samples <- list(
+  "Main comparison" = commercial,
+  "Rockets that debuted in 2000 or later" =
+    filter(commercial, config_debut_year >= 2000),
+  "Excluding SpaceX" = filter(commercial, !spacex),
+  "Atlas V and Delta IV counted as government-designed" =
+    mutate(
+      commercial,
+      lineage = if_else(
+        str_detect(family, "Atlas|Delta"),
+        "Government-designed commercial", as.character(lineage)
+      )
+    ),
+  "Small rockets only" = filter(commercial, size == "Small (< 2 t)"),
+  "Medium and heavy rockets only" = filter(commercial, size != "Small (< 2 t)")
+)
+robust <- robust_samples |>
+  imap(\(d, check_name) mutate(did_row(d), check = check_name)) |>
+  list_rbind() |>
+  bind_rows(
+    launches |>
+      filter(lineage != "Government-designed commercial") |>
+      did_row(control = "Government") |>
+      mutate(check = "Control group: government providers instead")
+  )
+
+# Adjusted model: does the start-up early-flight penalty survive launch year
+# and size, and then also target orbit as a rough proxy for difficulty?
+# The interaction odds ratio is cluster-bootstrapped over configurations.
+adj_stat <- function(d, controls = "splines::ns(launch_year, 3) + size") {
+  f <- as.formula(paste("fail ~ startup * early +", controls))
+  fit <- suppressWarnings(glm(f, family = binomial, data = d))
+  tibble(term = "OR", value = exp(coef(fit)[["startupTRUE:earlyTRUE"]]))
+}
+adj_data <- commercial |>
+  filter(!is.na(size)) |>
+  mutate(
+    startup = lineage == "Start-up commercial",
+    early = phase == phase_levels[1],
+    orbit = orbit_class(orbit_name)
+  )
+adj <- boot_summary(adj_data, adj_stat, n_boot = n_boot)
+adj_orbit <- boot_summary(
+  adj_data,
+  \(d) adj_stat(d, "splines::ns(launch_year, 3) + size + orbit"),
+  n_boot = n_boot
+)
+
+main <- filter(robust, check == "Main comparison")
+```
+
+Start-ups improve **`{r} as_pts(main$estimate)`** more than government-designed commercial rockets, but the 95% range (`{r} as_range(main$lo, main$hi, as_pts)`) `{r} if (main$lo > 0) "stays above zero" else "includes zero"`, so I can't rule out equal improvement. I re-ran it against each objection from the EDA: era, SpaceX, the Atlas V and Delta IV question, and size.
+
+::: {.panel-tabset}
+## Robustness checks
+
+```{r}
+#| label: tbl-robust
+#| tbl-cap: >-
+#|   Extra improvement of start-up rockets after flight 5 (difference-in-
+#|   differences in success rate)
+#| code-summary: "Creating the Robustness Table"
+robust |>
+  select(check, estimate, lo, hi) |>
+  gt(rowname_col = "check") |>
+  # Signed percentage points; the unit lives in the column labels.
+  fmt(
+    c(estimate, lo, hi),
+    fns = \(x) number(100 * x, accuracy = 0.1, style_positive = "plus")
+  ) |>
+  cols_merge(c(lo, hi), pattern = "{1} to {2}") |>
+  cols_label(
+    estimate = "Extra improvement (points)",
+    lo = "95% cluster-bootstrap interval"
+  ) |>
+  cols_align("right", c(estimate, lo)) |>
+  tab_style(cell_text(weight = "bold"), cells_stub(rows = 1)) |>
+  tab_source_note(paste(
+    "Positive = start-ups improve more than the control group between",
+    "flights 1–5 and flight 6+."
+  )) |>
+  style_table()
+```
+
+## Adjusted model
+
+A **logistic regression** compares start-ups and government-designed rockets as if they had launched in the same year and were the same size. It finds the extra failure risk of the first five flights is about **`{r} number(adj$estimate, 0.1)` times** bigger for start-ups (95% range `{r} number(adj$lo, 0.1)` to `{r} number(adj$hi, 0.1)`). The range is wide but stays above 1, where 1 would mean no difference.
+
+Adding the destination orbit as a rough measure of mission difficulty barely changes it: **`{r} number(adj_orbit$estimate, 0.1)` times** (`{r} number(adj_orbit$lo, 0.1)` to `{r} number(adj_orbit$hi, 0.1)`).
+:::
+
+Every check points the same way, but only `{r} sum(robust$lo > 0)` of the `{r} nrow(robust)` ranges stays above zero. The clearest gap is among small rockets, where start-ups go from `{r} as_pct(rate_small("Start-up commercial", phase_levels[1]))` to `{r} as_pct(rate_small("Start-up commercial", phase_levels[2]))` success, while among medium and heavy rockets it's small. Overall, the evidence suggests start-ups pay a “price” of early failures, mostly with small rockets, but it isn't strong enough to say so for certain.
+
+The chart below is interactive! Hover over a line to see which rocket it is.
+
+```{r}
+#| label: fig-growth
+#| fig-cap: >-
+#|   Running success estimate for every configuration that debuted in 2000–2025
+#|   and flew at least 10 times
+#| code-summary: "Creating the Interactive Growth Chart"
+# Running success estimate after each flight, with a Jeffreys prior (+0.5
+# success, +1 flight) so a rocket's first flight is not shown as 0% or 100%.
+growth <- launches |>
+  filter(config_debut_year >= 2000, lineage != "Government") |>
+  filter(n() >= 10, .by = config) |>
+  arrange(config, flight_no) |>
+  mutate(
+    est = (cumsum(1 - fail) + 0.5) / (row_number() + 1),
+    tip = sprintf(
+      "%s (%s)\n%d flights, %d failures",
+      config, first(provider), n(), sum(fail)
+    ),
+    .by = config
+  )
+
+growth_plot <- ggplot(
+  growth, aes(flight_no, est, group = config, colour = lineage)
+) +
+  geom_hline(yintercept = 0.95, linetype = "dashed", colour = "grey60") +
+  geom_line_interactive(
+    aes(tooltip = tip, data_id = config),
+    linewidth = 0.8, alpha = 0.7
+  ) +
+  scale_x_log10(breaks = c(1, 3, 10, 30, 100, 300)) +
+  scale_y_continuous(labels = percent, limits = c(0, 1.02)) +
+  scale_colour_manual(
+    values = team_colours[lineage_levels[1:2]], name = NULL
+  ) +
+  labs(
+    x = "Flight number (log scale)", y = "Running success estimate",
+    title = "Start-ups climb from lower starting points"
+  )
+
+girafe(
+  ggobj = growth_plot, width_svg = 8, height_svg = 4.8,
+  options = list(
+    opts_hover(css = "stroke-width:3px;stroke-opacity:1;"),
+    opts_hover_inv(css = "stroke-opacity:0.1;"),
+    opts_tooltip(
+      css = paste(
+        "background:#fff;border:1px solid #ccc;padding:6px;",
+        "font-size:13px;color:#1d2733;"
+      )
+    ),
+    opts_sizing(rescale = TRUE)
+  )
+)
+```
+
+### Would a different experience count change this?
+
+The team's file has its own experience count, from LL2's records back to 1957. Would using it change my results?
+
+```{r}
+#| label: count-check
+#| code-summary: "Comparing the Team's Experience Count With Mine"
+# The team file counts experience from LL2's own history back to 1957
+# (prior_flights = earlier launches of the same LL2 configuration).
+counts <- launches |>
+  mutate(
+    team_flight = prior_flights + 1,
+    team_early = team_flight <= 5,
+    gcat_early = flight_no <= 5,
+    phase_team = factor(
+      if_else(team_early, phase_levels[1], phase_levels[2]),
+      phase_levels
+    )
+  )
+same_phase <- mean(counts$team_early == counts$gcat_early)
+n_phase_disagree <- sum(counts$team_early != counts$gcat_early)
+
+# Re-run the two key results with the team's count instead of mine.
+lr_team <- learning_stat(counts, flight = "team_flight")
+startup_did <- function(d) {
+  did_stat(
+    d,
+    treated = "Start-up commercial",
+    control = "Government-designed commercial"
+  )
+}
+commercial_counts <- filter(counts, lineage != "Government")
+did_team <- commercial_counts |>
+  mutate(phase = phase_team) |>
+  startup_did()
+did_gcat <- startup_did(commercial_counts)
+did_estimate <- function(did) {
+  did$value[did$term == "Difference-in-differences"]
+}
+```
+
+The two counts put a launch in the same group (early or later) `{r} as_pct(same_phase)` of the time, and most of the `{r} n_phase_disagree` disagreements come from the sources splitting rockets differently.
+
+Re-running the key results with the team's count changes very little: learning rates stay about a third for commercial and a quarter for government rockets, and start-ups still improve more than government-designed rockets.
+
+## How do failure types change as a rocket matures?
+
+Since a share of failures can fall just because another rose, I use **failures per 100 launches**, from GCAT's failure codes, which say which stage failed.
+
+```{r}
+#| label: fn-stage
+#| code-summary: "Function for Failure Rates by Stage"
+# Failures per 100 launches by where the rocket failed, early vs. later
+#
+# Unlike "share of failures", this is a rate per launch, so it says whether
+# each part of the rocket actually gets safer with experience.
+stage_rate_stat <- function(d) {
+  d |>
+    dplyr::summarise(dplyr::across(c(fail_first, fail_upper, fail_other), mean),
+      .by = phase
+    ) |>
+    tidyr::pivot_longer(-phase, names_to = "where", values_to = "value") |>
+    dplyr::mutate(term = paste(phase, where, sep = "|"), value = 100 * value) |>
+    dplyr::select(term, value)
+}
+```
+
+```{r}
+#| label: stage-rates
+#| code-summary: "Calculating Failure Rates by Stage"
+# GCAT's failure code gives the stage that failed: 0-1 = boosters or first
+# stage, 2+ = upper stages; failures with no stage code are kept separately.
+staged <- launches |>
+  mutate(
+    fail_first = fail == 1 & !is.na(fail_stage) & fail_stage <= 1,
+    fail_upper = fail == 1 & !is.na(fail_stage) & fail_stage >= 2,
+    fail_other = fail == 1 & is.na(fail_stage)
+  )
+
+stage_ci <- boot_summary(staged, stage_rate_stat, n_boot = n_boot) |>
+  separate_wider_delim(term, "|", names = c("phase", "where")) |>
+  mutate(
+    phase = factor(phase, phase_levels),
+    where = factor(
+      where,
+      c("fail_first", "fail_upper", "fail_other"),
+      c("Boosters / first stage", "Upper stages", "Not stage-specific")
+    )
+  )
+stage_rate <- function(p, w) {
+  stage_ci$estimate[stage_ci$phase == p & stage_ci$where == w]
+}
+
+# Propulsion's share of GCAT-coded failures, early vs. later
+prop_share <- function(p) {
+  staged |>
+    filter(fail == 1, gcat_fail == 1, phase == p) |>
+    summarise(share = mean(fail_type == "Propulsion", na.rm = TRUE)) |>
+    pull(share)
+}
+stage_by_sector <- staged |>
+  summarise(
+    first = sum(fail_first), upper = sum(fail_upper), n = n(),
+    .by = c(sector, phase)
+  )
+mature_stage <- function(sector_name, col) {
+  stage_by_sector[[col]][
+    stage_by_sector$sector == sector_name &
+      stage_by_sector$phase == phase_levels[2]
+  ]
+}
+```
+
+```{r}
+#| label: fig-stage
+#| fig-cap: >-
+#|   Failures per 100 launches by where the rocket failed, 2000–2025 (95%
+#|   cluster-bootstrap intervals; GCAT failure codes)
+#| fig-alt: >-
+#|   Dot plot of failures per 100 launches by where the rocket failed,
+#|   comparing a design's first five flights with later flights. Booster and
+#|   first-stage failures fall the most; upper-stage failures fall by about
+#|   half.
+#| fig-height: 3.8
+#| code-summary: "Plotting Failure Rates by Stage"
+ggplot(stage_ci, aes(estimate, where, colour = phase)) +
+  geom_errorbar(
+    aes(xmin = lo, xmax = hi),
+    width = 0, linewidth = 1, orientation = "y",
+    position = position_dodge(0.5)
+  ) +
+  geom_point(size = 3.2, position = position_dodge(0.5)) +
+  scale_colour_manual(values = phase_colours, name = NULL) +
+  scale_y_discrete(limits = rev) +
+  labs(
+    x = "Failures per 100 launches", y = NULL,
+    title = "Every part of the rocket gets safer; the first stage most of all"
+  )
+```
+
+A rocket's **first stage** (plus any boosters) lifts it off the ground, and its **upper stages** finish the trip to orbit. In a design's first five flights, first-stage failures happen `{r} number(stage_rate(phase_levels[1], "Boosters / first stage"), 0.1)` times per 100 launches, falling to `{r} number(stage_rate(phase_levels[2], "Boosters / first stage"), 0.1)` afterward, about **`{r} round(stage_rate(phase_levels[1], "Boosters / first stage") / stage_rate(phase_levels[2], "Boosters / first stage"))` times lower**. Upper-stage failures fall from `{r} number(stage_rate(phase_levels[1], "Upper stages"), 0.1)` to `{r} number(stage_rate(phase_levels[2], "Upper stages"), 0.1)`, only by about half (@fig-stage).
+
+One likely reason is that design mistakes show up early in the first stage and get fixed. What's left in mature rockets is mostly upper-stage failures, increasingly engine-related (from `{r} as_pct(prop_share(phase_levels[1]))` of failures early to `{r} as_pct(prop_share(phase_levels[2]))` later). The pattern holds in both sectors: mature commercial rockets had `{r} mature_stage("Commercial", "first")` first-stage failures in `{r} comma(mature_stage("Commercial", "n"))` launches, and mature government rockets had `{r} mature_stage("Government", "first")` in `{r} comma(mature_stage("Government", "n"))`.
+
+# Answer to SQ3 and What It Means for the Team
+
+::: {.findings}
+[Answer to SQ3]{.findings-title}
+
+1. **Rockets improve with experience in both sectors.** 
+The more a rocket flies, the lower its odds of failure, and both sectors learn at the same pace.
+2. **The type of failure changes.** 
+First-stage failures drop with experience - much faster than upper-stage failures. Mature rockets fail mostly in their upper stages, and mostly because of propulsion.
+3. **Experience does not explain the sector gap.** 
+The two sectors' mix of young and mature rockets accounts for almost none of it.
+4. **Lineage may matter more than the label.** 
+Start-up rockets fail most in their first flights, especially small ones, and then become the most reliable group, while government-designed commercial rockets barely change.
+:::
+
+For the OQ, my results suggest that “commercial vs. government” may be too broad a split. The commercial sector seems to be made of two different groups, start-ups that fail early and then improve, and companies flying proven government-designed rockets, whose results may partly cancel out. That could help explain why the two sectors look nearly tied.
+
+This also fits my teammates' findings. Nastassjia's newcomer result looks like the same start-up “price.” Christopher's findings show the other half of the lineage story: after a failure, government providers more often return to *some* successful launch within a year, while commercial providers more often get the *same rocket* flying again.
+
+## Limitations
+
+- Failures are rare (only `{r} sum(launches$fail)` in my sample), so many uncertainty ranges include zero, including the main start-up comparison.
+- Destination orbit is only a rough measure of mission difficulty.
+- Lineage depends on who GCAT lists as each rocket's first operator.
+- Sector labels come from a 2025 LL2 snapshot, not from who owned each provider at the time of launch.
+- Each launch's GCAT history depends on the team's match between LL2 and GCAT; launches the team could not match are left out (see @tbl-qc).
+
+# Data Sources and References {.unnumbered}
+
+- Guikema, S. D., & Paté-Cornell, M. E. (2005). Probability of infancy problems for space launch vehicles. *Reliability Engineering & System Safety*. doi:10.1016/j.ress.2004.06.001
+- Kitagawa, E. M. (1955). Components of a difference between two rates. *Journal of the American Statistical Association*, 50(272).
+- McDowell, J. C. *General Catalog of Artificial Space Objects* (GCAT). <https://planet4589.org/space/gcat/>
+- The Space Devs. *Launch Library 2 API*, v2.3.0. <https://thespacedevs.com/llapi>
+- Team Rocket (2026). *Commercial vs. government launch reliability, 2000–2025*: team summary report and shared data rules.
+- Wikipedia contributors. *Comparison of orbital launch systems*, *Comparison of retired orbital launch systems*, and the linked rocket articles (infoboxes), accessed through the MediaWiki API.
+- Wright, T. P. (1936). Factors affecting the cost of airplanes. *Journal of the Aeronautical Sciences*, 3(4).
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+Claude was used to help learn about rockets and their concepts, write code, figure out the best way to execute an idea (and introduce new ideas, such as Kitagawa decomposition). It also helped with finding data sources and with references. It was also used to confirm word count of the report. All other non-code was written by me. 
+
+:::
