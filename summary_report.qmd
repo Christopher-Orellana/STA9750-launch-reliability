@@ -90,7 +90,7 @@ Fill in your named slot with a short source summary, its connection to your resu
 - **Nevena:** [ADD: A source on mission differences, launch success, or failure severity. What did it find, and does your comparable-mission result support or differ from it? LINK.]
 - **Nastassjia:** [Wagenblast (2024)](https://scholar.afit.edu/etd/7899) studied the success rates of 1,873 launches (2000-2022) by time, country and sector. The author found an overall success rate of about 95%, and that new rockets (2-10 launches, U.S. only) succeeded less than 70% of the time. Our research agrees that newcomers fail more, and SQ2 sorts launches by provider type (commercial vs. government) rather than by mission type, follows the gap through 2025 and shows that newcomers explain most of the post-2018 government lead. 
 - **Kelly:** [ADD: A source on rocket experience or learning from earlier flights. How does your experience result compare? LINK.]
-- **Andrew:** [ADD: A source on design reliability or recurring failure problems. How does your concentration result compare? LINK.]
+- **Andrew:** [Ayala Fernández et al. (2022)](https://doi.org/10.1007/s42496-022-00118-5) found that approximately 90% of the launch failures studied were associated with propulsion, separation, or flight-control systems. Our analysis builds on this research by examining whether failures are disproportionately concentrated among individual rocket configurations and how this concentration affects sector-wide reliability.
 - **Christopher:** [ADD: A source on return to flight or recovery after launch failure. How does your recovery result compare? LINK.]
 
 If you have not found a relevant source, mark it as still needed. Do not invent a citation or claim a source says something you have not checked.
@@ -122,7 +122,7 @@ Fill in your slot with a few factual notes from your completed analysis. These a
     - **Data:** 2,882 launches, same shared snapshot for all periods
     - **Coverage gap:** only 7 of 15 country-eras had at least 5 launches in both sectors, so for most countries the gap can't be measured and the country result is limited
 - **Kelly:** [ADD: Your rocket-configuration and prior-flight definitions, how missing early history is handled, and your included launch count.]
-- **Andrew:** [ADD: Your design grouping, how you account for the number of flights, how recurring problems were identified, and missing failure-description limits.]
+- **Andrew:** Launches were grouped by sector and rocket configuration ID rather than rocket family. Failure counts were compared with launch volumes to account for differences in launch frequency. The analysis includes 2,883 launches, with complete and partial failures classified as unsuccessful. Configurations with few launches were retained to accurately represent their historical contributions to launches and failures. The analysis identifies configurations with recurring failures but does not examine their underlying technical causes.
 - **Christopher:** [ADD: Provider versus same-design recovery definitions, failure-episode count, observation cutoff, and how you keep cases with no observed recovery.]
 
 **All five:** confirm the same shared input snapshot and sector/outcome rules. Explain any SQ-specific sample differences rather than forcing the counts to match.
@@ -240,21 +240,23 @@ Individual report: [ADD KELLY'S PUBLISHED REPORT LINK]
 
 **Andrew: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
 
-1. State your question about which designs or recurring problems account for failures.
-2. Explain how you allow for designs having different numbers of flights.
-3. Give the main numerical result, including the relevant launch or failure counts and uncertainty or sensitivity to small groups.
-4. Explain whether a few designs drive the sector-wide pattern.
-5. End with one limitation of the failure records and its effect on the main answer.
-
 After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
 
-**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+**Candidate figure for the editor:**
+
+- **File:** images/fig-adjusted-reliability-1.png
+- **Caption:** Sector failure rates before and after excluding the five configurations with the most failures.
+- **Colors and units:** Orange represents commercial providers and navy represents government providers. Failure rates are expressed as percentages of launches.
+- **Uncertainty:** Adjusted failure rates are descriptive rather than causal estimates.
+- **Credit:** Launch Library 2 and Jonathan McDowell's GCAT; figure by Andrew Wilber.
+- **Why it helps:** Demonstrates how excluding a small number of configurations narrows the reliability gap with and without SpaceX.
+- **Alt text:** Bar charts showing the narrowing of the reliability gap between commercial and government providers after excluding the five configurations with the most failures.
 
 Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
 
 :::
 
-[WRITE ANDREW'S 130-WORD FINDINGS PARAGRAPH HERE.]
+Are launch failures concentrated among a small number of rocket configurations, and does this concentration help explain differences in sector reliability? To account for differences in launch frequency, the five configurations with the most failures were compared with their share of total launches. These configurations accounted for 21 of 81 commercial failures (25.9%) on 6.6% of launches and 20 of 74 government failures (27.0%) on 4.8% of launches. Excluding them narrowed the reliability gap from 0.38 to 0.15 percentage points with SpaceX and from 1.46 to 1.11 percentage points without SpaceX. However, neither original gap was statistically significant, and results varied depending on the number of configurations excluded. Differences in mission type and configuration maturity may also contribute to failure concentration, rather than rocket design alone.
 
 Individual report: [ADD ANDREW'S PUBLISHED REPORT LINK]
 
@@ -300,7 +302,7 @@ Each person adds a short evidence note in their slot. Include the result, units,
 - **Nevena:** [ADD: The sector gap for comparable missions. Explain whether it differs from the raw gap and which mission differences the combined comparison should account for.]
 - **Nastassjia:** The gap moved from +6.3 percentage points (2010-17, commercial ahead) to −2.3 pts (2018-25, government ahead) (2,882 launches). No single country explains the flip. Removing newcomers' first 5 launches shrinks the gap from −2.3 to −0.8 points. For the post-2018 government lead, newcomers explain about 65%. The shrink holds in 99.6% of resampled datasets. SQ1 found a near-tie of 0.18 pts between sectors for similar missions across all 25 years. The 25-year average hides the swing that SQ2 shows through eras. Newcomers' early launches explain most of it.
 - **Kelly:** [ADD: Whether experience helps explain the sector gap and whether the experience patterns fit Nastassjia's time patterns. Identify a compatible prior-experience measure if the team uses a joint analysis.]
-- **Andrew:** [ADD: How much the overall pattern depends on a few designs or providers. Explain how that changes the interpretation of Nevena's and Kelly's results, including the without-SpaceX comparison if examined.]
+- **Andrew:** Removing the five configurations with the most failures in each sector narrows the overall reliability gap by approximately 60% with SpaceX included and 24% without SpaceX. These findings complement SQ1's comparison of similar missions and SQ3's examination of rocket experience by demonstrating that sector-wide reliability also depends on the mix of configurations operated by each sector. Although configuration mix helps explain historical differences in reliability, these results do not establish a causal relationship between rocket design and launch outcomes.
 - **Christopher:** [ADD: What recovery adds after a failure occurs, whether the provider and same-design comparisons tell the same story, and how incomplete follow-up limits the conclusion. Do not add recovery days to success rates.]
 
 **Team decision:** [ADD: Which additional combined analysis will be used, who will complete/check it, and where its technical details will be published.]
@@ -359,6 +361,7 @@ and describe uncertainty and the population covered.](images/REPLACE_combined_fi
 
 - **Nastassjia:** re-test the country comparison with only established providers to separate the country effect from the newcomer effect.
 
+- **Andrew:** Compare rocket configurations with similar levels of operational experience and similar mission types to determine whether failures remain concentrated among a small number of configurations after accounting for these differences.
 
 :::
 
@@ -375,7 +378,7 @@ Paste full citations for the sources you actually used, including the study's au
 - **Nevena:** [ADD YOUR VERIFIED REFERENCES.]
 - **Nastassjia:** Wagenblast, B. N. (2024). *Statistical reliability estimation of space launch vehicles* [Master's thesis, Air Force Institute of Technology]. https://scholar.afit.edu/etd/7899
 - **Kelly:** [ADD YOUR VERIFIED REFERENCES.]
-- **Andrew:** [ADD YOUR VERIFIED REFERENCES.]
+- **Andrew:** Ayala Fernández, L., Wiedemann, C., & Braun, V. (2022). Analysis of Space Launch Vehicle Failures and Post-Mission Disposal Statistics. *Aerotecnica Missili & Spazio, 101*, 243–256. https://doi.org/10.1007/s42496-022-00118-5
 - **Christopher:** [ADD YOUR VERIFIED REFERENCES.]
 
 **Editor:** also include the shared Launch Library 2 and GCAT data references with appropriate credit. Check that every source cited in the report appears here and each listed reference is used.
