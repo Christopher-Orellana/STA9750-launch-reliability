@@ -258,7 +258,7 @@ Finish your named notes in **What earlier research tells us**, **The data and wh
 
 Are launch failures concentrated among a small number of rocket configurations, and does this concentration help explain differences in sector reliability? To account for differences in launch frequency, the five configurations with the most failures were compared with their share of total launches. These configurations accounted for 21 of 81 commercial failures (25.9%) on 6.6% of launches and 20 of 74 government failures (27.0%) on 4.8% of launches. Excluding them narrowed the reliability gap from 0.38 to 0.15 percentage points with SpaceX and from 1.46 to 1.11 percentage points without SpaceX. However, neither original gap was statistically significant, and results varied depending on the number of configurations excluded. Differences in mission type and configuration maturity may also contribute to failure concentration, rather than rocket design alone.
 
-Individual report: [ADD ANDREW'S PUBLISHED REPORT LINK]
+Individual report: [Rocket Configurations and Launch Reliability](https://andrewwilber.github.io/STA9750-2026-FALL/individual_report.html)
 
 ### SQ5: Recovery after failure — Christopher Orellana
 
