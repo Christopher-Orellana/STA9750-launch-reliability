@@ -1,0 +1,176 @@
+/*-- scss:defaults --*/
+// Theme for "Learning to Fly" (STA 9750 individual report).
+// Team Rocket palette: navy = government / structure, orange = commercial / accent.
+// Every text colour below meets WCAG 2.2 AA (4.5:1) on the page background.
+
+$navy:        #112747;
+$navy-soft:   #2c4466;
+$orange:      #e17b39;   // decorative accents only (rules, borders), never text
+$orange-text: #a3450a;   // 5.6:1 on cream: links and small accent text
+$cream:       #f8f6f1;
+$paper:       #ffffff;
+$ink:         #1d2733;   // body text, 14:1 on cream
+$ink-muted:   #4a5664;   // captions and metadata, 7:1 on cream
+$rule:        #e3ddd1;
+
+$body-bg:     $cream;
+$body-color:  $ink;
+$primary:     $navy;
+$link-color:  $orange-text;
+$code-color:  #8a3a0b;
+$code-block-bg: $paper;
+$code-block-border-color: $rule;
+$border-color: $rule;
+
+// System font stacks: legible, no web-font download, render identically offline.
+$font-family-sans-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+  "Helvetica Neue", Arial, sans-serif;
+$font-family-monospace: "SFMono-Regular", Menlo, Consolas, "Liberation Mono",
+  monospace;
+$font-size-root: 17px;
+$line-height-base: 1.65;
+$headings-font-weight: 650;
+$headings-color: $navy;
+$headings-margin-bottom: 0.6rem;
+
+$callout-color-note: $navy-soft;
+$callout-color-tip: #2f6b4f;
+$callout-color-important: $orange;
+
+$toc-color: $ink-muted;
+
+/*-- scss:rules --*/
+
+// ---- Title block -----------------------------------------------------------
+#title-block-header.quarto-title-block {
+  background: $navy;
+  color: #fff;
+  border-top: 5px solid $orange;
+  border-radius: 0 0 6px 6px;
+  padding: 2rem 2rem 1.5rem;
+  margin-bottom: 2.5rem;
+
+  .title { color: #fff; font-size: 2.1rem; line-height: 1.2; }
+  .subtitle { color: #f3d7c2; font-size: 1.1rem; font-weight: 400; margin-top: 0.5rem; }
+  .quarto-title-meta { margin-top: 1.25rem; }
+  .quarto-title-meta-heading { color: #c9d3e0; text-transform: uppercase;
+    font-size: 0.72rem; letter-spacing: 0.06em; }
+  .quarto-title-meta-contents, .quarto-title-meta-contents p { color: #fff; }
+  .quarto-title-tools-only button, .quarto-title-tools-only a,
+  .code-tools-button { color: #fff; }
+}
+
+// ---- Headings: clear hierarchy, generous space above sections --------------
+h1, .h1 {
+  font-size: 1.75rem;
+  margin-top: 3.25rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid $orange;
+}
+h2, .h2 { font-size: 1.35rem; margin-top: 2.5rem; }
+h3, .h3 { font-size: 1.12rem; margin-top: 2rem; color: $navy-soft; }
+.header-section-number { color: $orange-text; margin-right: 0.15em; }
+
+// Anchor links stay visible for keyboard users
+.anchorjs-link:focus { opacity: 1; }
+
+// ---- Body text -------------------------------------------------------------
+main p, main li { max-width: 72ch; }
+main strong { color: $navy; }
+blockquote {
+  border-left: 4px solid $orange;
+  background: $paper;
+  padding: 0.9rem 1.2rem;
+  color: $ink;
+  font-size: 1rem;
+  border-radius: 0 4px 4px 0;
+}
+
+a { text-underline-offset: 0.15em; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 3px solid $orange;
+  outline-offset: 2px;
+}
+
+// ---- Code ------------------------------------------------------------------
+div.sourceCode, pre.sourceCode {
+  border-radius: 4px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+details.code-fold > summary {
+  color: $orange-text;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+details.code-fold { margin-bottom: 1rem; }
+
+// ---- Figures and captions ----------------------------------------------------
+.quarto-figure, .cell-output-display { margin-top: 1rem; margin-bottom: 1.75rem; }
+.quarto-float-caption, figcaption, caption {
+  text-align: left !important;
+  color: $ink-muted;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  border-left: 3px solid $orange;
+  padding-left: 0.65rem;
+}
+.cell-output-display img { max-width: 100%; height: auto; }
+.girafe_container_std { max-width: 100%; }
+
+// ---- Tables: gt tables scroll inside their own box on small screens ----------
+.cell-output-display .gt_table { font-variant-numeric: tabular-nums; }
+.cell-output-display div[id^="gt-"], .cell-output-display .gt_container {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+// ---- Callouts ----------------------------------------------------------------
+.callout { border-radius: 4px; background: $paper; }
+.callout-important .callout-title-container, .callout-tip .callout-title-container {
+  font-weight: 650;
+}
+
+// ---- Tabsets -----------------------------------------------------------------
+.panel-tabset .nav-tabs .nav-link.active { color: $navy; font-weight: 600; }
+.panel-tabset .nav-tabs .nav-link { color: $ink-muted; }
+
+// ---- Table of contents ---------------------------------------------------------
+#TOC .nav-link.active, #TOC .nav-link.active span { color: $orange-text; font-weight: 600; }
+#toc-title { color: $navy; font-weight: 650; }
+
+// ---- Small screens -------------------------------------------------------------
+@media (max-width: 767.98px) {
+  :root { font-size: 16px; }
+  #title-block-header.quarto-title-block { padding: 1.4rem 1.2rem 1.1rem; }
+  #title-block-header .title { font-size: 1.6rem; }
+  h1, .h1 { font-size: 1.45rem; margin-top: 2.5rem; }
+  h2, .h2 { font-size: 1.2rem; }
+  pre.sourceCode { font-size: 0.78rem; }
+  // Tables keep a readable width and scroll sideways in their own box
+  // instead of squeezing columns to one word per line.
+  .cell-output-display .gt_table { min-width: 540px; }
+}
+
+// ---- Answer box: a calm summary card, not an alert ---------------------------
+.findings {
+  background: $paper;
+  border: 1px solid $rule;
+  border-top: 4px solid $navy;
+  border-radius: 6px;
+  padding: 1.25rem 1.5rem 0.5rem;
+  margin: 1.5rem 0 2rem;
+
+  .findings-title {
+    display: block;
+    color: $orange-text;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+  }
+  ol { padding-left: 1.25rem; }
+  li { margin-bottom: 0.6rem; }
+  li::marker { color: $navy; font-weight: 700; }
+}
