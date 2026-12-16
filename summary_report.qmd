@@ -190,7 +190,7 @@ Finish your named notes in **What earlier research tells us**, **The data and wh
 
 Commercial and government providers don't fly the same mix of missions, so a simple comparison could be unfair. We asked how the two sectors compare on success, partial-failure and complete-failure rates for similar launches. Using 2,883 launches, we grouped them into six orbit groups and gave both sectors the same orbit mix. Commercial providers succeeded 94.8% of the time (1,557 launches) and government providers 94.4% (1,326), a raw gap of 0.38 percentage points. After matching orbits, the gap dropped to 0.18 points (95% CI -1.41 to +1.84), so the sectors are basically tied. Failures were rare in both: partial failures were 0.8% vs. 0.5%, and engine problems caused about half of failures in each sector. One limitation is that the orbit groups are broad. Without SpaceX, government comes out about 2 points ahead, so the commercial result leans on one provider.
 
-Individual report: [ADD NEVENA'S PUBLISHED REPORT LINK]
+Individual report: [Do Commercial and Government Rockets Do Better on Similar Missions?](https://nevenakolarevic-creator.github.io/STA9750-2026-FALL/individual_report.html)
 
 ### SQ2: Changes over time and place — Nastassjia Durand
 
