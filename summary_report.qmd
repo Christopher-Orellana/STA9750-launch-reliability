@@ -359,7 +359,7 @@ and describe uncertainty and the population covered.](images/REPLACE_combined_fi
 
 **Each teammate:** identify one follow-up that addresses the limitation in your SQ paragraph. **Editor:** select the one or two most useful follow-ups and write them here in **150 words total**. Explain what new evidence would be needed. The team checks that the recommendations follow from the actual findings.
 
-- **Nastassjia:** re-test the country comparison with only established providers to separate the country effect from the newcomer effect.
+- **Nastassjia:** re-test the country comparison with only established providers to separate the country effect from the newcomer effect, which requires more launches per country (e.g. more years of data), since only 7 of 15 country-eras can be compared today.
 
 - **Andrew:** Compare rocket configurations with similar levels of operational experience and similar mission types to determine whether failures remain concentrated among a small number of configurations after accounting for these differences.
 
