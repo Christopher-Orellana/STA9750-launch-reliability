@@ -10,7 +10,7 @@ lang: en
 engine: knitr
 format:
   html:
-    theme: [cosmo, report.scss]
+    theme: cosmo
     toc: true
     toc-depth: 3
     toc-location: right
@@ -41,6 +41,147 @@ knitr:
     dev.args:
       bg: "transparent"
 ---
+
+```{=html}
+<style>
+/* Page styles for "Learning to Fly", on top of the Cosmo theme.
+   Team Rocket palette: navy = government / structure, orange = commercial /
+   accent. Every text colour meets WCAG 2.2 AA (4.5:1) on the cream page. */
+:root {
+  --navy: #112747; --navy-soft: #2c4466;
+  --orange: #e17b39;      /* accents only (rules, borders), never text */
+  --orange-text: #a3450a; /* 5.6:1 on cream: links and small accent text */
+  --cream: #f8f6f1; --paper: #ffffff;
+  --ink: #1d2733;         /* body text, 14:1 on cream */
+  --ink-muted: #4a5664;   /* captions and metadata, 7:1 on cream */
+  --rule: #e3ddd1;
+  font-size: 17px;
+}
+
+/* Base: system fonts (no web-font download), cream page, readable lines */
+body {
+  background: var(--cream); color: var(--ink); line-height: 1.65;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+}
+code, pre, kbd { font-family: "SFMono-Regular", Menlo, Consolas, monospace; }
+p code:not(.sourceCode), li code:not(.sourceCode) { color: #8a3a0b; }
+a { color: var(--orange-text); text-underline-offset: 0.15em; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--orange); outline-offset: 2px;
+}
+
+/* Title block */
+#title-block-header.quarto-title-block {
+  background: var(--navy); color: #fff;
+  border-top: 5px solid var(--orange); border-radius: 0 0 6px 6px;
+  padding: 2rem 2rem 1.5rem; margin-bottom: 2.5rem;
+}
+#title-block-header .title { color: #fff; font-size: 2.1rem; line-height: 1.2; }
+#title-block-header .subtitle {
+  color: #f3d7c2; font-size: 1.1rem; font-weight: 400; margin-top: 0.5rem;
+}
+#title-block-header .quarto-title-meta { margin-top: 1.25rem; }
+#title-block-header .quarto-title-meta-heading {
+  color: #c9d3e0; text-transform: uppercase; font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+#title-block-header .quarto-title-meta-contents,
+#title-block-header .quarto-title-meta-contents p,
+#title-block-header .code-tools-button { color: #fff; }
+
+/* Headings */
+h1, h2, h3, .h1, .h2, .h3 {
+  color: var(--navy); font-weight: 650; margin-bottom: 0.6rem;
+}
+h1, .h1 {
+  font-size: 1.75rem; margin-top: 3.25rem; padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--orange);
+}
+h2, .h2 { font-size: 1.35rem; margin-top: 2.5rem; }
+h3, .h3 { font-size: 1.12rem; margin-top: 2rem; color: var(--navy-soft); }
+.header-section-number { color: var(--orange-text); margin-right: 0.15em; }
+.anchorjs-link:focus { opacity: 1; }
+
+/* Body text */
+main p, main li { max-width: 72ch; }
+main strong { color: var(--navy); }
+blockquote {
+  border-left: 4px solid var(--orange); background: var(--paper);
+  padding: 0.9rem 1.2rem; color: var(--ink); font-size: 1rem;
+  border-radius: 0 4px 4px 0;
+}
+
+/* Code */
+div.sourceCode, pre.sourceCode {
+  background: var(--paper); border: 1px solid var(--rule);
+  border-radius: 4px; font-size: 0.82rem; line-height: 1.5;
+}
+details.code-fold { margin-bottom: 1rem; }
+details.code-fold > summary {
+  color: var(--orange-text); font-size: 0.85rem; font-weight: 600;
+}
+
+/* Figures and captions */
+.quarto-figure, .cell-output-display { margin-top: 1rem; margin-bottom: 1.75rem; }
+.quarto-float-caption, figcaption, caption {
+  text-align: left !important; color: var(--ink-muted); font-size: 0.9rem;
+  line-height: 1.45; border-left: 3px solid var(--orange); padding-left: 0.65rem;
+}
+.cell-output-display img { max-width: 100%; height: auto; }
+.girafe_container_std { max-width: 100%; }
+
+/* Tables: gt tables scroll inside their own box on small screens */
+.cell-output-display .gt_table { font-variant-numeric: tabular-nums; }
+.cell-output-display div[id^="gt-"], .cell-output-display .gt_container {
+  overflow-x: auto; max-width: 100%;
+}
+
+/* Callouts */
+.callout { border-radius: 4px; background: var(--paper); }
+.callout.callout-note { border-left-color: var(--navy-soft) !important; }
+.callout.callout-tip { border-left-color: #2f6b4f !important; }
+.callout-tip .callout-title-container { font-weight: 650; }
+
+/* Tabsets and table of contents */
+.panel-tabset .nav-tabs .nav-link { color: var(--ink-muted); }
+.panel-tabset .nav-tabs .nav-link.active { color: var(--navy); font-weight: 600; }
+#TOC .nav-link { color: var(--ink-muted); }
+#TOC .nav-link.active, #TOC .nav-link.active span,
+nav[role="doc-toc"] ul > li > a.active {
+  color: var(--orange-text) !important; font-weight: 600;
+  border-left-color: var(--navy) !important;
+}
+#toc-title { color: var(--navy); font-weight: 650; }
+
+/* Answer box: a calm summary card, not an alert */
+.findings {
+  background: var(--paper); border: 1px solid var(--rule);
+  border-top: 4px solid var(--navy); border-radius: 6px;
+  padding: 1.25rem 1.5rem 0.5rem; margin: 1.5rem 0 2rem;
+}
+.findings .findings-title {
+  display: block; color: var(--orange-text); font-size: 0.8rem;
+  font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+.findings ol { padding-left: 1.25rem; }
+.findings li { margin-bottom: 0.6rem; }
+.findings li::marker { color: var(--navy); font-weight: 700; }
+
+/* Small screens */
+@media (max-width: 767.98px) {
+  :root { font-size: 16px; }
+  #title-block-header.quarto-title-block { padding: 1.4rem 1.2rem 1.1rem; }
+  #title-block-header .title { font-size: 1.6rem; }
+  h1, .h1 { font-size: 1.45rem; margin-top: 2.5rem; }
+  h2, .h2 { font-size: 1.2rem; }
+  pre.sourceCode { font-size: 0.78rem; }
+  /* Tables keep a readable width and scroll sideways instead of squeezing */
+  .cell-output-display .gt_table { min-width: 540px; }
+}
+</style>
+```
 
 # Learning to Fly: Do Rockets Get Better With Experience?
 
@@ -109,7 +250,7 @@ phase_levels <- c("Flights 1–5", "Flight 6+")
 phase_colours <- set_names(c("#E9A877", "#112747"), phase_levels)
 
 # Shared ggplot theme: quiet grid, left-aligned titles, text colours that
-# match the page stylesheet (report.scss).
+# match the page styles (the style block at the top).
 theme_report <- function() {
   theme_minimal(base_size = 14) +
     theme(
