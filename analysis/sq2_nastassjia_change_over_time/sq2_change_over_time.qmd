@@ -1,0 +1,353 @@
+---
+title: "Has the commercial-government reliability gap changed since 2000?"
+subtitle: "Team Rocket · Change over time, countries and new providers, 2000–2025"
+author: "Nastassjia Durand"
+format:
+  html:
+    theme: default
+    embed-resources: true
+    code-fold: true
+    toc: true
+    toc-title: "In this report"
+fig-width: 9
+fig-height: 4.5
+execute:
+  message: false
+  warning: false
+---
+
+<style>
+:root { --navy: #112747; --orange: #ac490a; --cream: #f7f4ec; }
+body { background: var(--cream); color: #192b3a; font-family: Aptos, "Segoe UI", sans-serif; }
+#title-block-header { background: var(--navy); border-top: 6px solid #f78a20; padding: 1.5rem 1.8rem; }
+#title-block-header, #title-block-header .title { color: white; }
+#title-block-header .subtitle { color: #ffd1a6; }
+#title-block-header .quarto-title-meta-heading { color: #e7e5df; }
+h2 { color: var(--navy); border-bottom: 2px solid #d78b52; padding-bottom: .35rem; }
+a, details > summary, #TOC .nav-link.active { color: var(--orange); }
+figure figcaption, .quarto-float-caption { color: #36495b; border-left: 3px solid #ed8529; padding-left: .65rem; }
+main table.table th { background: var(--navy); color: white; }
+main table.table td { background: var(--cream); color: var(--navy); }
+div.sourceCode { background: #fffcf6; border-left: 3px solid #d78b52; }
+</style>
+
+```{r}
+#| label: load-launches
+#| code-summary: "Load packages and the shared launch records"
+packages <- c("tidyverse", "here", "scales", "knitr")
+missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+suppressPackageStartupMessages(library(tidyverse))
+library(here)
+library(scales)
+
+# Local copy of the shared GCAT-joined file; if missing, download it once from the data repo
+master_name <- "master_launches_2000_2025_gcat.csv"
+DATA_URL <- "https://raw.githubusercontent.com/nd-10036/STA9750-launch-reliability-data/main/"
+paths <- c(here("data", "processed", "combined_launch_tables", master_name),
+           here("data", "project", master_name))
+input <- paths[file.exists(paths)][1]
+if (is.na(input)) {
+  input <- paths[2]
+  dir.create(dirname(input), recursive = TRUE, showWarnings = FALSE)
+  download.file(paste0(DATA_URL, master_name), input, mode = "wb")
+}
+LAUNCHES <- read_csv(input, show_col_types = FALSE) |> mutate(year = year(launch_date))
+stopifnot(nrow(LAUNCHES) == 2959, n_distinct(LAUNCHES$launch_id) == nrow(LAUNCHES))
+
+navy   <- "#14213D"
+orange <- "#E07B39"
+grey   <- "#7B8292"
+teal   <- "#2A9D8F"   # "without early launches" (orange = commercial)
+cream  <- "#F5F2E9"
+theme_set(theme_minimal(base_size = 12) + theme(
+  plot.background = element_rect(fill = cream, colour = NA),
+  panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
+  plot.title = element_text(face = "bold", colour = navy), plot.title.position = "plot",
+  legend.position = "top", legend.justification = "left"))
+
+# Gap in percentage points, e.g. "+6.3" or "-2.3"
+pts <- \(x) number(x * 100, accuracy = 0.1, style_positive = "plus", style_negative = "minus")
+```
+
+```{r}
+#| label: data-decisions
+#| code-summary: "Apply the team rules and the SQ2 decisions"
+AMOS6_ID <- "3622669f-6e06-467a-86f3-47b56b1114c1"   # pad explosion, not a launch attempt
+
+# Provider country: most common launch-site country, fixed where the site is abroad.
+# Joint ventures get the country of the rocket they fly.
+country_fixes <- tribble(
+  ~provider_id, ~provider_country,
+  63, "RUS", 96, "RUS", 187, "RUS",          # Russian, launch from Baikonur (KAZ)
+  118, "RUS", 119, "RUS", 123, "RUS", 117, "RUS", 122, "RUS",   # joint ventures, Russian rockets
+  115, "EUR", 27, "EUR",                     # European, launch from Kourou
+  147, "USA",                                # Rocket Lab, launches from New Zealand
+  1029, "TWN", 1066, "DEU", 1046, "DEU", 1098, "KOR",   # launched from another country
+  17, "CHN"                                  # launch site missing in LL2
+)
+provider_country <- LAUNCHES |>
+  count(provider_id, pad_country) |>
+  slice_max(n, n = 1, by = provider_id, with_ties = FALSE) |>
+  select(provider_id, provider_country = pad_country) |>
+  rows_update(country_fixes, by = "provider_id")
+
+# Successors or renames of providers already launching in 2000-2002 (e.g. ULA, Northrop Grumman)
+incumbent_fixes <- c(124, 98, 118, 163, 257, 179, 272, 95, 123, 190)
+N_NEW <- 5   # a new provider's first 5 launches = "early"
+
+ANALYSIS <- LAUNCHES |>
+  mutate(sector = if_else(provider_id == 191, "government", sector)) |>   # team rule: Shuttle
+  filter(launch_id != AMOS6_ID, analysis_eligible, sector != "unknown") |>
+  left_join(provider_country, by = "provider_id") |>
+  arrange(launch_date) |>
+  mutate(first_year = min(year), experience = row_number(), .by = provider_id) |>
+  mutate(
+    incumbent = first_year <= 2002 | provider_id %in% incumbent_fixes,
+    early     = !incumbent & experience <= N_NEW,
+    era = case_when(year <= 2009 ~ "2000-2009", year <= 2017 ~ "2010-2017", TRUE ~ "2018-2025")
+  )
+
+stopifnot(all(ANALYSIS$sector %in% c("commercial", "government")),
+          !anyNA(ANALYSIS$provider_country), !anyDuplicated(ANALYSIS$launch_id))
+```
+
+A 25-year average hides change, yet when choosing a provider today, what matters is the current gap. I examine the gap (commercial minus government success rate, in percentage points) across 2000-2025, then test two hypotheses for what could explain its changes: countries (H1) and new providers (H2).
+
+The success rate counts partial failures as not a success: successes / (successes + partial failures + failures). A gap of +6.3 points means commercial launches succeeded 6.3 percentage points more often than government launches that period; a negative gap means government was ahead.
+
+## How has the gap changed since 2000?
+
+For each year, I computed each sector's success rate and subtracted the government rate from the commercial one. Since the launch volume differs over time and between sectors, I also grouped the years into three eras, so that years with few launches don't drive the result.
+
+```{r}
+#| label: gap-calc
+#| code-summary: "Compute the yearly and era gaps"
+#' Gap (commercial minus government) by a time column
+gap_by <- function(df, time_col) {
+  df |>
+    summarize(rate = mean(outcome == "success"), .by = c({{ time_col }}, sector)) |>
+    pivot_wider(names_from = sector, values_from = rate) |>
+    mutate(gap = commercial - government) |>
+    arrange({{ time_col }})
+}
+yearly_gap <- gap_by(ANALYSIS, year)
+era_gap    <- gap_by(ANALYSIS, era)
+n_gov_ahead_since_2018 <- sum(yearly_gap$gap[yearly_gap$year >= 2018] < 0)
+
+# Working table for the team (README: data/processed/question_tables/)
+dir.create(here("data", "processed", "question_tables"), recursive = TRUE, showWarnings = FALSE)
+write_csv(yearly_gap, here("data", "processed", "question_tables", "gap_by_year.csv"))
+```
+
+```{r}
+#| label: fig-gap
+#| fig-cap: "Bars show the gap for each year; dashed lines show the average gap per era. Orange = commercial ahead, navy = government ahead. Source: Launch Library 2 (The Space Devs)."
+#| fig-alt: "Bar chart of the yearly commercial-minus-government gap from 2000 to 2025. Bars jump around zero before 2010, are mostly orange in 2010-2017 and navy every year since 2018."
+eras_df <- tibble(start = c(1999.5, 2009.5, 2017.5), end = c(2009.5, 2017.5, 2025.5),
+                  gap = era_gap$gap, era = era_gap$era)
+ggplot(yearly_gap, aes(year, gap, fill = gap > 0)) +
+  geom_col() +
+  geom_hline(yintercept = 0) +
+  geom_segment(data = eras_df, aes(x = start, xend = end, y = gap, yend = gap),
+               inherit.aes = FALSE, linetype = "dashed") +
+  geom_text(data = eras_df, aes(x = (start + end) / 2, y = 0.17,
+                                label = paste0(era, "\naverage: ", pts(gap), " pts")),
+            inherit.aes = FALSE, size = 3.2, lineheight = 0.9) +
+  scale_fill_manual(values = c(`TRUE` = orange, `FALSE` = navy), breaks = c("TRUE", "FALSE"),
+                    labels = c("Commercial ahead", "Government ahead")) +
+  scale_y_continuous(labels = label_number(scale = 100, suffix = " pts")) +
+  labs(title = "Reliability gap: commercial minus government", x = NULL, y = NULL, fill = NULL)
+```
+
+The gap is not growing or shrinking - it reverses: a near-zero gap in 2000-2009 (**`r pts(era_gap$gap[1])`** pts), commercial ahead in 2010-2017 (**`r pts(era_gap$gap[2])`** pts) and government ahead in 2018-2025 (**`r pts(era_gap$gap[3])`** pts, in **`r n_gov_ahead_since_2018`** of 8 years). Before 2010, there is no steady trend: the gap jumps from year to year.
+
+```{r}
+#| label: era-table
+ANALYSIS |>
+  summarize(launches = n(), rate = mean(outcome == "success"), .by = c(era, sector)) |>
+  pivot_wider(names_from = sector, values_from = c(launches, rate)) |>
+  arrange(era) |>
+  transmute("Era" = era,
+            "Commercial launches" = comma(launches_commercial),
+            "Commercial success rate" = percent(rate_commercial, accuracy = 0.1),
+            "Government launches" = comma(launches_government),
+            "Government success rate" = percent(rate_government, accuracy = 0.1),
+            "Gap (pts)" = pts(rate_commercial - rate_government)) |>
+  knitr::kable(caption = "Success rate by sector and era, 2000-2025. Gap = commercial minus government, in percentage points.")
+```
+
+Commercial launches took off after the mid-2010s, while government launches stayed steady. So the last era holds most commercial launches, and the gap there rests on the most data.
+
+## Is the shift linked to specific countries?
+
+If the flip came from one country, I would see it in that country's own gap. LL2 records where a rocket launches, not the country it belongs to: for example, Russia launches mostly from Kazakhstan and European providers from French Guiana. So I assigned each provider its home country, and joint ventures the country that builds the rocket. I then computed the same gap within each country and era, only when both sectors had at least 5 launches.
+
+```{r}
+#| label: country-calc
+#| code-summary: "Compute the gap by country and era"
+country_eras <- ANALYSIS |>
+  mutate(country = case_match(provider_country, "USA" ~ "United States", "CHN" ~ "China",
+                              "RUS" ~ "Russia", "EUR" ~ "Europe", .default = "Other")) |>
+  summarize(launches = n(), rate = mean(outcome == "success"), .by = c(country, era, sector)) |>
+  pivot_wider(names_from = sector, values_from = c(launches, rate), values_fill = list(launches = 0)) |>
+  # No gap if a sector has fewer than 5 launches in that era
+  mutate(gap = if_else(pmin(launches_commercial, launches_government) >= 5,
+                       rate_commercial - rate_government, NA_real_),
+         country = factor(country, levels = rev(c("United States", "China", "Russia", "Europe", "Other"))))
+
+n_comparable   <- sum(!is.na(country_eras$gap))
+gap_china_late <- country_eras$gap[country_eras$country == "China" & country_eras$era == "2018-2025"]
+share_china_new <- with(filter(ANALYSIS, provider_country == "CHN", sector == "commercial",
+                               era == "2018-2025"), mean(!incumbent))
+```
+
+```{r}
+#| label: fig-country
+#| fig-height: 4
+#| fig-cap: "Gap by country and era. Orange = commercial ahead, navy = government ahead. n/a = a sector has fewer than 5 launches in that era. Source: Launch Library 2 (The Space Devs)."
+#| fig-alt: "Heatmap of the gap for five country groups and three eras. Most cells are n/a; no single country goes from commercial ahead to government ahead, and China shows a large government lead in 2018-2025."
+ggplot(country_eras, aes(era, country, fill = gap)) +
+  geom_tile(colour = cream, linewidth = 2) +
+  geom_text(aes(label = if_else(is.na(gap), "n/a", pts(gap))), fontface = "bold") +
+  scale_fill_gradient2(low = navy, mid = "white", high = orange, limits = c(-0.2, 0.2),
+                       oob = squish, na.value = "#E5E2D8", guide = "none") +
+  scale_x_discrete(position = "top") +
+  labs(title = "Reliability gap by country and era", x = NULL, y = NULL) +
+  theme(panel.grid = element_blank())
+```
+
+No single country shows the full flip on its own, and only **`r n_comparable`** of **`r nrow(country_eras)`** country-eras can be compared, because in most countries one sector barely launches. H1 cannot be fully tested, as countries and sectors overlap. China moves suddenly to a large government lead in 2018-2025 (**`r pts(gap_china_late)`** pts), but its commercial launches then come mostly from new companies (**`r percent(share_china_new, accuracy = 1)`**).
+
+## Is the shift linked to new providers?
+
+```{r}
+#| label: key-test-calc
+#| code-summary: "Compare the gap with and without new providers' early launches"
+rate_first     <- with(filter(ANALYSIS, !incumbent, experience == 1), mean(outcome == "success"))
+rate_incumbent <- with(filter(ANALYSIS, incumbent), mean(outcome == "success"))
+n_new_providers <- n_distinct(ANALYSIS$provider_id[!ANALYSIS$incumbent])
+
+#' Gap by era, with and without new providers' first n launches
+era_gaps <- function(df, n_new = N_NEW) {
+  gap_by(df, era) |> select(era, gap_all = gap) |>
+    left_join(gap_by(filter(df, incumbent | experience > n_new), era) |>
+                select(era, gap_excl = gap), by = "era")
+}
+era_compare <- era_gaps(ANALYSIS)
+explained   <- 1 - era_compare$gap_excl[3] / era_compare$gap_all[3]
+```
+
+A new company, launching rockets for the first time, may experience more failures compared to settled providers. To test this, I split providers into two groups:
+
+1. **Incumbents:** providers already launching in 2000-2002. I also counted 10 renamed or merged providers flying older rockets as incumbents (e.g. ULA = Boeing + Lockheed).
+2. **New providers:** first launch after 2002 (**`r n_new_providers`** providers).
+
+```{r}
+#| label: learning-table
+ANALYSIS |>
+  filter(!incumbent) |>
+  mutate(launch = cut(experience, c(0, 1, 2, 3, 5, 10, Inf),
+                      labels = c("1st", "2nd", "3rd", "4th-5th", "6th-10th", "11th+"))) |>
+  summarize(Launches = n(), rate = mean(outcome == "success"), .by = launch) |>
+  arrange(launch) |>
+  transmute("New provider's launch number" = launch, Launches,
+            "Success rate" = percent(rate, accuracy = 1)) |>
+  knitr::kable(caption = paste0("New providers' success rate by launch number. Incumbents succeed ",
+                                percent(rate_incumbent, accuracy = 1), " of the time."))
+```
+
+New providers fail more early on: only **`r percent(rate_first, accuracy = 1)`** of their first launches succeed, compared with **`r percent(rate_incumbent, accuracy = 1)`** for incumbents. They reach the incumbents' level only from their 11th launch.
+
+I then test whether this explains the flip: I remove the first `r N_NEW` launches of each new provider (**`r sum(ANALYSIS$early)`** launches) and compute the gap again. Say a new company failed its first two launches and succeeded the next three: all five are removed, and only its later launches count. If the gap shrinks, the newcomers' learning phase was driving it.
+
+```{r}
+#| label: fig-key-test
+#| fig-cap: "Grey = all launches; teal = without the first 5 launches of each new provider. Gap = commercial minus government, in percentage points. Source: Launch Library 2 (The Space Devs)."
+#| fig-alt: "Dot chart of the gap for three eras. Grey dots show all launches (-0.2, +6.3, -2.3 points); teal dots show the gap without newcomers' first launches (+0.5, +5.9, -0.8). The biggest move toward zero is in 2018-2025."
+ggplot(era_compare, aes(y = fct_rev(era))) +
+  geom_vline(xintercept = 0) +
+  geom_segment(aes(x = gap_all, xend = gap_excl, yend = fct_rev(era)), colour = grey, linewidth = 1.2) +
+  geom_point(aes(x = gap_all), colour = grey, size = 4.5) +
+  geom_point(aes(x = gap_excl), colour = teal, size = 4.5) +
+  geom_text(aes(x = gap_all, label = pts(gap_all)), vjust = -1.2, colour = grey) +
+  geom_text(aes(x = gap_excl, label = pts(gap_excl)), vjust = 2, colour = teal, fontface = "bold") +
+  scale_x_continuous(labels = label_number(scale = 100, suffix = " pts", style_positive = "plus")) +
+  labs(title = "The gap with and without new providers' early launches",
+       x = "← Government ahead     Gap (commercial minus government)     Commercial ahead →", y = NULL)
+```
+
+In 2018-2025, the gap shrinks from **`r pts(era_compare$gap_all[3])`** to **`r pts(era_compare$gap_excl[3])`** points: new providers' early launches explain about **`r percent(explained, accuracy = 1)`** of the post-2018 government lead. Government is still ahead, so something else might explain the rest.
+
+## Does the result hold up?
+
+I tested whether the main finding survives if I change my data choices, one at a time:
+
+1. **Without SpaceX**, which makes up 39% of commercial launches.
+2. **First 10 launches removed** instead of 5.
+3. **GCAT outcomes** instead of LL2's. GCAT judges the rocket rather than the mission and records only success or failure.
+4. **Without suborbital launches**, which include test flights.
+
+```{r}
+#| label: robustness
+#| code-summary: "Recompute under four other choices, then bootstrap"
+checks <- list(
+  "Main result"                          = era_gaps(ANALYSIS),
+  "1. Without SpaceX"                    = era_gaps(filter(ANALYSIS, provider_name != "SpaceX")),
+  "2. First 10 launches removed (not 5)" = era_gaps(ANALYSIS, n_new = 10),
+  "3. GCAT outcomes instead of LL2"      = era_gaps(ANALYSIS |> filter(!is.na(gcat_outcome)) |>
+                                                      mutate(outcome = gcat_outcome)),
+  "4. Without suborbital launches"       = era_gaps(filter(ANALYSIS, !is_suborbital))
+) |> list_rbind(names_to = "check")
+
+robust_tbl <- checks |>
+  filter(era != "2000-2009") |>
+  pivot_wider(id_cols = check, names_from = era, values_from = c(gap_all, gap_excl)) |>
+  transmute(check, mid = `gap_all_2010-2017`, late = `gap_all_2018-2025`,
+            late_excl = `gap_excl_2018-2025`, explained = 1 - late_excl / late)
+
+# Bootstrap: resample launches 1,000 times within each era and sector
+set.seed(9750)
+boot <- map(1:1000, \(b) ANALYSIS |>
+              slice_sample(prop = 1, replace = TRUE, by = c(era, sector)) |>
+              era_gaps()) |>
+  list_rbind() |>
+  filter(era == "2018-2025")
+ci_all   <- quantile(boot$gap_all, c(0.025, 0.975))
+ci_excl  <- quantile(boot$gap_excl, c(0.025, 0.975))
+gov_ahead <- mean(boot$gap_all < 0)
+shrinks   <- mean(boot$gap_excl > boot$gap_all)
+```
+
+```{r}
+#| label: robustness-table
+robust_tbl |>
+  transmute("Check" = check, "Gap 2010-2017" = pts(mid), "Gap 2018-2025" = pts(late),
+            "Gap 2018-2025 without early launches" = pts(late_excl),
+            "Share of post-2018 gap explained" = percent(explained, accuracy = 1)) |>
+  knitr::kable(caption = "The flip (commercial ahead in 2010-2017, government ahead since 2018) under four other data choices. Gaps in percentage points. The GCAT check uses matched launches only.")
+```
+
+The flip holds in all **`r nrow(robust_tbl)`** checks, and early launches explain more than half of the post-2018 lead in each. Without SpaceX, the government lead is much bigger (**`r pts(robust_tbl$late[2])`** pts).
+
+**Is the gap real or just chance?** The bootstrap picks launches randomly 1,000 times with replacement (some may be picked several times, some not at all), then calculates the gap again for each resample. If 95% of the resampled gaps stay on one side of 0, the gap is unlikely to be chance. After 2018, government is ahead in **`r percent(gov_ahead, accuracy = 1)`** of resamples (95% interval **`r pts(ci_all[1])`** to **`r pts(ci_all[2])`** pts). Without early launches, the interval includes 0 (**`r pts(ci_excl[1])`** to **`r pts(ci_excl[2])`** pts), and the gap shrinks in **`r percent(shrinks, accuracy = 0.1)`** of resamples.
+
+**Limitations:** country and newcomer effects overlap (China), experience is counted per provider and not per rocket, and the bootstrap treats launches as independent.
+
+## Which launches did I count?
+
+I started with `r comma(nrow(LAUNCHES))` launches in our joined LL2 and GCAT file and kept **`r comma(nrow(ANALYSIS))`**. Following the team rules, I kept suborbital, test and maiden flights, counted the Shuttle (provider 191) as government, and left launches with an unknown sector out. I also dropped Amos-6 (a pad explosion, not a launch attempt), assigned each provider its home country rather than its launch site, and counted 10 renamed or merged providers flying older rockets as incumbents.
+
+```{r}
+#| label: verify-baseline
+ANALYSIS |>
+  summarize(Launches = n(), Successes = sum(outcome == "success"),
+            "Partial failures" = sum(outcome == "partial_failure"),
+            "Complete failures" = sum(outcome == "failure"), .by = sector) |>
+  arrange(sector) |>
+  mutate(sector = str_to_title(sector)) |>
+  rename("Provider sector" = sector) |>
+  knitr::kable(caption = "All launches used in SQ2, 2000-2025. Each launch counts once.")
+```
+
+The full write-up, with the data sources, the LL2-GCAT join and the data quality checks, is in my individual report. To reproduce this page, open the team RStudio project and render this file. The folded code under each section shows how the numbers were calculated.
