@@ -87,7 +87,7 @@ Our main question is: **From 2000-2025, how does launch reliability differ betwe
 
 Fill in your named slot with a short source summary, its connection to your result, and a verified link. Put the full reference under **References**. Coordinate sources so these notes do not repeat the same study. The editor turns them into **one 250-word section**, including the gap the team addresses.
 
-- **Nevena:** [ADD: A source on mission differences, launch success, or failure severity. What did it find, and does your comparable-mission result support or differ from it? LINK.]
+- **Nevena:** [Go et al. (2017)](https://ntrs.nasa.gov/api/citations/20170009844/downloads/20170009844.pdf) studied 795 U.S. orbital launches from 1980-2015 at NASA Ames and found that propulsion problems caused 46% of failed flights. Our results agree: engine and propulsion problems caused about half of failures in both sectors (55% government, 48% commercial). Their study only covers U.S. launches and doesn't split by sector, so SQ1 adds a commercial vs. government comparison for similar orbits, worldwide through 2025.
 - **Nastassjia:** [Wagenblast (2024)](https://scholar.afit.edu/etd/7899) studied the success rates of 1,873 launches (2000-2022) by time, country and sector. The author found an overall success rate of about 95%, and that new rockets (2-10 launches, U.S. only) succeeded less than 70% of the time. Our research agrees that newcomers fail more, and SQ2 sorts launches by provider type (commercial vs. government) rather than by mission type, follows the gap through 2025 and shows that newcomers explain most of the post-2018 government lead. 
 - **Kelly:** [ADD: A source on rocket experience or learning from earlier flights. How does your experience result compare? LINK.]
 - **Andrew:** [Ayala Fernández et al. (2022)](https://doi.org/10.1007/s42496-022-00118-5) found that approximately 90% of the launch failures studied were associated with propulsion, separation, or flight-control systems. Our analysis builds on this research by examining whether failures are disproportionately concentrated among individual rocket configurations and how this concentration affects sector-wide reliability.
@@ -114,7 +114,13 @@ Keep a matching entry in References below.
 
 Fill in your slot with a few factual notes from your completed analysis. These are inputs to **one 250-word data section**, not five methods sections. The editor confirms the common snapshot and keeps the most important details and limitations.
 
-- **Nevena:** [ADD: Which mission categories you compared, how you treated partial failures and severity, your included launch count, and any exclusions.]
+- **Nevena:**
+    - **Similar missions:** launches grouped by target orbit into 6 groups: low Earth (incl. polar), sun-synchronous, geostationary (GTO/GEO), medium/high Earth, beyond Earth, suborbital. Mission type (communications, Earth science, etc.) used as a second check, only where both sectors have at least 20 launches
+    - **Orbit matching:** both sectors weighted to the same orbit mix, so the gap compares like with like
+    - **Partial failures:** kept in the denominator as their own outcome, not counted as successes
+    - **Severity:** GCAT launch score (0 = total loss, 1 = full success) and GCAT failure codes for which stage failed and why
+    - **Data:** 2,883 launches (1,557 commercial, 1,326 government), team rules applied (unknown sector dropped, United Space Alliance counted as government), repeated without SpaceX
+    - **Limitation:** orbit groups are broad and some launches have no orbit listed, so "similar" is only approximate
 - **Nastassjia:** 
     - **Time periods:** 3 eras: 2000-09, 2010-17, 2018-25
     - **Country:** the provider's country. Each sector in a country-era needs at least 5 launches, otherwise it's marked n/a
@@ -168,13 +174,21 @@ Do not link to a local file, a private repository, or a Quarto preview session.
 
 After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
 
-**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
+**Candidate figure for the editor:**
+
+- **File (in the team repo):** images/sq1_success_by_orbit.png
+- **Caption:** Launch success rate by target orbit for commercial and government providers, 2000-2025.
+- **Colors and units:** Orange = commercial, navy = government. Dots are success rates in percent; lines are 95% confidence intervals; n = number of launches in each group.
+- **Uncertainty:** Wilson 95% intervals. The intervals overlap in every orbit group.
+- **Credit:** Data from Launch Library 2 (The Space Devs) and GCAT (Jonathan McDowell, CC-BY); figure by Nevena Kolarevic.
+- **Why it helps:** Shows that when we compare the same kind of launch, neither sector is clearly more reliable.
+- **Alt text:** Dot plot of success rates for six orbit groups. For most orbits the commercial and government dots sit close together between about 92% and 100%, with overlapping interval lines. Commercial suborbital launches are lower, at about 78%.
 
 Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
 
 :::
 
-[WRITE NEVENA'S 130-WORD FINDINGS PARAGRAPH HERE.]
+Commercial and government providers don't fly the same mix of missions, so a simple comparison could be unfair. We asked how the two sectors compare on success, partial-failure and complete-failure rates for similar launches. Using 2,883 launches, we grouped them into six orbit groups and gave both sectors the same orbit mix. Commercial providers succeeded 94.8% of the time (1,557 launches) and government providers 94.4% (1,326), a raw gap of 0.38 percentage points. After matching orbits, the gap dropped to 0.18 points (95% CI -1.41 to +1.84), so the sectors are basically tied. Failures were rare in both: partial failures were 0.8% vs. 0.5%, and engine problems caused about half of failures in each sector. One limitation is that the orbit groups are broad. Without SpaceX, government comes out about 2 points ahead, so the commercial result leans on one provider.
 
 Individual report: [ADD NEVENA'S PUBLISHED REPORT LINK]
 
@@ -299,7 +313,7 @@ identifies the sample and uncertainty, and credits the data/figure author.](imag
 
 Each person adds a short evidence note in their slot. Include the result, units, sample, uncertainty, and the specific connection to another SQ. These notes feed **one 400-word combined answer**; they are not extra final paragraphs.
 
-- **Nevena:** [ADD: The sector gap for comparable missions. Explain whether it differs from the raw gap and which mission differences the combined comparison should account for.]
+- **Nevena:** For similar orbits, the gap is +0.18 percentage points (95% CI -1.41 to +1.84, permutation p = 0.85, 2,883 launches), close to the raw gap of +0.38, so orbit mix explains little of the overall difference. The sectors do differ by orbit: commercial does better on geostationary launches (98.3% vs. 94.8%) and government on sun-synchronous ones (95.2% vs. 92.3%). Without SpaceX, government is about 2 points ahead after matching orbits. SQ1's 25-year near-tie fits with SQ2, which shows the gap swinging between eras, and with SQ4, where a few configurations account for many failures. The combined analysis should keep orbit type in mind, since each sector's strengths depend on where it launches.
 - **Nastassjia:** The gap moved from +6.3 percentage points (2010-17, commercial ahead) to −2.3 pts (2018-25, government ahead) (2,882 launches). No single country explains the flip. Removing newcomers' first 5 launches shrinks the gap from −2.3 to −0.8 points. For the post-2018 government lead, newcomers explain about 65%. The shrink holds in 99.6% of resampled datasets. SQ1 found a near-tie of 0.18 pts between sectors for similar missions across all 25 years. The 25-year average hides the swing that SQ2 shows through eras. Newcomers' early launches explain most of it.
 - **Kelly:** [ADD: Whether experience helps explain the sector gap and whether the experience patterns fit Nastassjia's time patterns. Identify a compatible prior-experience measure if the team uses a joint analysis.]
 - **Andrew:** Removing the five configurations with the most failures in each sector narrows the overall reliability gap by approximately 60% with SpaceX included and 24% without SpaceX. These findings complement SQ1's comparison of similar missions and SQ3's examination of rocket experience by demonstrating that sector-wide reliability also depends on the mix of configurations operated by each sector. Although configuration mix helps explain historical differences in reliability, these results do not establish a causal relationship between rocket design and launch outcomes.
@@ -375,7 +389,7 @@ and describe uncertainty and the population covered.](images/REPLACE_combined_fi
 
 Paste full citations for the sources you actually used, including the study's author/organization, title, year, and working URL. These slots are collection notes; the editor combines them into one consistent reference list and removes duplicates.
 
-- **Nevena:** [ADD YOUR VERIFIED REFERENCES.]
+- **Nevena:** Go, S., Lawrence, S. L., Mathias, D. L., & Powell, R. (2017). *Mission success of U.S. launch vehicle flights from a propulsion stage-based perspective: 1980-2015* (NASA/TM-2017-219497). NASA Ames Research Center. https://ntrs.nasa.gov/api/citations/20170009844/downloads/20170009844.pdf
 - **Nastassjia:** Wagenblast, B. N. (2024). *Statistical reliability estimation of space launch vehicles* [Master's thesis, Air Force Institute of Technology]. https://scholar.afit.edu/etd/7899
 - **Kelly:** [ADD YOUR VERIFIED REFERENCES.]
 - **Andrew:** Ayala Fernández, L., Wiedemann, C., & Braun, V. (2022). Analysis of Space Launch Vehicle Failures and Post-Mission Disposal Statistics. *Aerotecnica Missili & Spazio, 101*, 243–256. https://doi.org/10.1007/s42496-022-00118-5

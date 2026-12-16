@@ -1,0 +1,488 @@
+---
+title: "SQ1: Do outcomes differ for similar missions?"
+author: "Nevena Kolarevic"
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+library(tidyverse)
+library(here)
+library(gt)
+library(callr)
+library(scales)
+
+# ---- 1. Team Rocket theme ----
+rocket_dark   <- "#071B29"
+rocket_navy   <- "#14213D"
+rocket_orange <- "#E07B39"
+rocket_accent <- "#F78A20"
+rocket_cream  <- "#F5F2E9"
+rocket_grey   <- "#7B8292"
+
+sector_colors <- c(
+  commercial = rocket_orange,
+  government = rocket_navy,
+  unknown    = rocket_grey
+)
+
+rocket_theme <- function(tbl) {
+  tbl |>
+    tab_options(
+      table.background.color = "white",
+      heading.background.color = rocket_navy,
+      column_labels.background.color = rocket_orange,
+      table.border.top.color = rocket_accent,
+      table.border.top.width = px(4),
+      table.border.bottom.color = rocket_navy,
+      source_notes.font.size = px(11)
+    ) |>
+    tab_style(
+      style = cell_text(color = "white", weight = "bold"),
+      locations = list(
+        cells_title(groups = c("title", "subtitle")),
+        cells_column_labels()
+      )
+    )
+}
+
+ggplot_theme_rocket <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.background = element_rect(fill = rocket_cream, color = NA),
+      panel.background = element_rect(fill = rocket_cream, color = NA),
+      panel.grid.minor = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.major.y = element_line(color = "#DDD8CA"),
+      text = element_text(color = rocket_dark),
+      axis.text = element_text(color = rocket_grey),
+      plot.title = element_text(face = "bold", size = 16, color = rocket_dark),
+      plot.subtitle = element_text(color = rocket_orange, face = "bold"),
+      plot.caption = element_text(color = rocket_grey, size = 8, hjust = 0),
+      plot.caption.position = "plot",
+      plot.margin = margin(10, 20, 10, 10),
+      legend.text = element_text(margin = margin(l = 5, r = 15)),
+      legend.position = "top",
+      legend.justification = "left"
+    )
+}
+```
+
+```{r}
+#| label: team-pipeline
+TEAM_REPO <- "https://github.com/Christopher-Orellana/STA9750-launch-reliability"
+
+run_team_pipeline <- function() {
+  zip_file <- file.path(tempdir(), "team_repo.zip")
+  download.file(paste0(TEAM_REPO, "/archive/refs/heads/main.zip"), zip_file, mode = "wb")
+  unzip(zip_file, exdir = tempdir())
+  root <- file.path(tempdir(), "STA9750-launch-reliability-main")
+
+  for (script in c("01_pull_data.R", "02_build_master_tables.R", "03_join_gcat.R")) {
+    callr::rscript(file.path(root, "scripts", script), wd = root)
+  }
+  root
+}
+```
+
+```{r}
+#| label: load-data
+DATA_URL  <- "https://raw.githubusercontent.com/nd-10036/STA9750-launch-reliability-data/main/"
+local_dir <- here("data", "project")
+
+get_launch_file <- function(file_name) {
+  local_path <- file.path(local_dir, file_name)
+  dir.create(local_dir, recursive = TRUE, showWarnings = FALSE)
+
+  # Layer 1: local copy
+  if (file.exists(local_path)) {
+    return(read_csv(local_path, show_col_types = FALSE))
+  }
+
+  # Layer 2: public data repo (saved locally for next time)
+  from_github <- tryCatch(
+    read_csv(paste0(DATA_URL, file_name), show_col_types = FALSE),
+    error = \(e) NULL
+  )
+  if (!is.null(from_github)) {
+    write_csv(from_github, local_path)
+    return(from_github)
+  }
+
+  # Layer 3: rebuild from the API, then copy the requested file here
+  message("Data repo not reachable, rebuilding from the API (slow)")
+  root  <- run_team_pipeline()
+  built <- list.files(file.path(root, "data", "processed"),
+                      pattern = paste0("^", file_name, "$"),
+                      recursive = TRUE, full.names = TRUE)
+  if (length(built) == 0) stop("File not produced by the team pipeline: ", file_name)
+  file.copy(built[1], local_path)
+  read_csv(local_path, show_col_types = FALSE)
+}
+
+LAUNCHES <- get_launch_file("master_launches_2000_2025_gcat.csv")
+stopifnot(nrow(LAUNCHES) == 2959, n_distinct(LAUNCHES$launch_id) == nrow(LAUNCHES))
+```
+
+## Data
+
+
+```{r}
+#| label: team-rules
+# Team rules from the README:
+# - United Space Alliance (provider 191) counts as government
+# - drop unknown sector, keep only analysis_eligible launches
+# - partial failure stays in the denominator as its own outcome
+SQ1_DATA <- LAUNCHES |>
+  mutate(analysis_sector = if_else(provider_id == 191, "government", sector)) |>
+  filter(analysis_eligible,
+         analysis_sector %in% c("commercial", "government"))
+
+# Put similar orbits together (LEO + polar, GTO + GEO, etc.)
+SQ1_DATA <- SQ1_DATA |>
+  mutate(orbit_group = case_when(
+    orbit_name %in% c("Low Earth Orbit", "Polar Orbit") ~ "Low Earth orbit",
+    orbit_name == "Sun-Synchronous Orbit" ~ "Sun-synchronous",
+    str_detect(orbit_name, "Geostationary|Geosynchronous|Supersynchronous") ~ "Geostationary (GTO/GEO)",
+    orbit_name %in% c("Medium Earth Orbit", "Elliptical Orbit", "High Earth Orbit") ~ "Medium / high Earth",
+    orbit_name == "Suborbital" ~ "Suborbital",
+    is.na(orbit_name) ~ "Unknown orbit",
+    TRUE ~ "Beyond Earth orbit"
+  ))
+
+# Same data without SpaceX (provider 121), for the team check
+SQ1_NO_SPACEX <- SQ1_DATA |>
+  filter(provider_id != 121)
+
+SQ1_DATA |>
+  group_by(analysis_sector) |>
+  summarize(launches = n(),
+            successes = sum(outcome == "success"),
+            partial_failures = sum(outcome == "partial_failure"),
+            failures = sum(outcome == "failure")) |>
+  mutate(success_rate = successes / launches) |>
+  gt() |>
+  cols_label(analysis_sector = "Sector",
+             launches = "Launches",
+             successes = "Successes",
+             partial_failures = "Partial Failures",
+             failures = "Failures",
+             success_rate = "Success Rate") |>
+  fmt_percent(columns = success_rate, decimals = 2) |>
+  tab_header(title = "Launch Outcomes by Sector, 2000-2025") |>
+  tab_source_note("Source: Launch Library 2 and GCAT (team master file)") |>
+  rocket_theme()
+```
+
+## Success Rates for Similar Missions
+
+
+```{r}
+#| label: rates-by-orbit
+#| warning: false
+# Success rate with a 95% interval for each group.
+# prop.test without continuity correction gives the Wilson interval.
+get_rates <- function(data) {
+  data |>
+    summarize(launches = n(),
+              successes = sum(outcome == "success"),
+              partial_failures = sum(outcome == "partial_failure"),
+              failures = sum(outcome == "failure"),
+              .groups = "drop") |>
+    mutate(success_rate = successes / launches,
+           ci_low = map2_dbl(successes, launches, function(x, n) prop.test(x, n, correct = FALSE)$conf.int[1]),
+           ci_high = map2_dbl(successes, launches, function(x, n) prop.test(x, n, correct = FALSE)$conf.int[2]))
+}
+
+ORBIT_RATES <- SQ1_DATA |>
+  group_by(orbit_group, analysis_sector) |>
+  get_rates()
+
+ORBIT_RATES |>
+  select(orbit_group, analysis_sector, launches, success_rate, ci_low, ci_high) |>
+  gt(groupname_col = "orbit_group") |>
+  cols_label(analysis_sector = "Sector",
+             launches = "Launches",
+             success_rate = "Success Rate",
+             ci_low = "95% CI Low",
+             ci_high = "95% CI High") |>
+  fmt_percent(columns = c(success_rate, ci_low, ci_high), decimals = 1) |>
+  tab_header(title = "Launch Success Rate by Orbit and Sector",
+             subtitle = "Wilson 95% confidence intervals") |>
+  tab_source_note("Source: Launch Library 2 and GCAT (team master file)") |>
+  rocket_theme()
+```
+
+```{r}
+#| label: rates-by-mission
+#| warning: false
+# Only mission types where both sectors have at least 20 launches
+MISSION_RATES <- SQ1_DATA |>
+  filter(!is.na(mission_type)) |>
+  group_by(mission_type, analysis_sector) |>
+  get_rates() |>
+  group_by(mission_type) |>
+  filter(n() == 2, min(launches) >= 20) |>
+  ungroup()
+
+MISSION_RATES |>
+  select(mission_type, analysis_sector, launches, success_rate, ci_low, ci_high) |>
+  gt(groupname_col = "mission_type") |>
+  cols_label(analysis_sector = "Sector",
+             launches = "Launches",
+             success_rate = "Success Rate",
+             ci_low = "95% CI Low",
+             ci_high = "95% CI High") |>
+  fmt_percent(columns = c(success_rate, ci_low, ci_high), decimals = 1) |>
+  tab_header(title = "Launch Success Rate by Mission Type and Sector",
+             subtitle = "Mission types with at least 20 launches in each sector") |>
+  tab_source_note("Source: Launch Library 2 and GCAT (team master file)") |>
+  rocket_theme()
+
+# Save the working table for the team (data/ is not pushed to GitHub)
+dir.create(here("data", "processed", "question_tables"), recursive = TRUE, showWarnings = FALSE)
+bind_rows(ORBIT_RATES |> rename(group = orbit_group) |> mutate(group_type = "orbit"),
+          MISSION_RATES |> rename(group = mission_type) |> mutate(group_type = "mission type")) |>
+  write_csv(here("data", "processed", "question_tables", "sector_outcome_rates.csv"))
+```
+
+```{r}
+#| label: chart-by-orbit
+#| fig-width: 11
+#| fig-height: 5.5
+orbit_order <- c("Low Earth orbit", "Sun-synchronous", "Geostationary (GTO/GEO)",
+                 "Medium / high Earth", "Beyond Earth orbit", "Suborbital")
+
+orbit_chart <- ORBIT_RATES |>
+  filter(orbit_group != "Unknown orbit") |>
+  mutate(orbit_group = factor(orbit_group, levels = rev(orbit_order))) |>
+  ggplot(aes(x = success_rate, y = orbit_group, color = analysis_sector)) +
+  geom_errorbar(aes(xmin = ci_low, xmax = ci_high), width = 0.25, orientation = "y",
+                linewidth = 0.9, position = position_dodge(width = 0.6)) +
+  geom_point(size = 3.5, position = position_dodge(width = 0.6)) +
+  geom_text(aes(x = 0.505, label = paste0("n = ", comma(launches))), size = 3.6, hjust = 0,
+            position = position_dodge(width = 0.6), show.legend = FALSE) +
+  scale_color_manual(values = sector_colors,
+                     labels = c(commercial = "Commercial", government = "Government"),
+                     name = NULL) +
+  scale_x_continuous(labels = percent_format(accuracy = 1), limits = c(0.5, 1.01),
+                     breaks = seq(0.5, 1, 0.1)) +
+  labs(title = "Launch Success Rate by Orbit",
+       subtitle = "Dots are success rates, lines are 95% confidence intervals",
+       x = "Launch success rate", y = NULL,
+       caption = "Source: Launch Library 2 and GCAT, 2000-2025") +
+  ggplot_theme_rocket()
+
+dir.create(here("analysis", "sq1_nevena_outcome_rates", "figures"), showWarnings = FALSE)
+ggsave(here("analysis", "sq1_nevena_outcome_rates", "figures", "sq1_success_by_orbit.png"),
+       orbit_chart, width = 11, height = 5.5, dpi = 220)
+orbit_chart
+```
+
+## Is There Still a Gap When the Orbits Are the Same?
+
+
+```{r}
+#| label: adjusted-gap
+# Give both sectors the same orbit mix (the combined mix of both sectors),
+# then compare their success rates. Only orbits that both sectors fly to.
+adjusted_gap <- function(data) {
+  rates <- data |>
+    group_by(orbit_group, analysis_sector) |>
+    summarize(launches = n(), success_rate = mean(outcome == "success"), .groups = "drop") |>
+    group_by(orbit_group) |>
+    filter(n() == 2) |>
+    mutate(orbit_weight = sum(launches)) |>
+    ungroup() |>
+    group_by(analysis_sector) |>
+    summarize(adjusted_rate = weighted.mean(success_rate, orbit_weight))
+
+  rates$adjusted_rate[rates$analysis_sector == "commercial"] -
+    rates$adjusted_rate[rates$analysis_sector == "government"]
+}
+
+raw_gap <- mean(SQ1_DATA$outcome[SQ1_DATA$analysis_sector == "commercial"] == "success") -
+  mean(SQ1_DATA$outcome[SQ1_DATA$analysis_sector == "government"] == "success")
+orbit_gap <- adjusted_gap(SQ1_DATA)
+orbit_gap_no_spacex <- adjusted_gap(SQ1_NO_SPACEX)
+
+set.seed(9750)
+
+# Permutation test: mix up the sector labels inside each orbit group
+perm_gaps <- replicate(2000, {
+  SQ1_DATA |>
+    group_by(orbit_group) |>
+    mutate(analysis_sector = sample(analysis_sector)) |>
+    ungroup() |>
+    adjusted_gap()
+})
+p_value <- mean(abs(perm_gaps) >= abs(orbit_gap))
+
+# Bootstrap: resample launches inside each orbit and sector
+boot_gaps <- replicate(2000, {
+  SQ1_DATA |>
+    group_by(orbit_group, analysis_sector) |>
+    slice_sample(prop = 1, replace = TRUE) |>
+    ungroup() |>
+    adjusted_gap()
+})
+boot_ci <- quantile(boot_gaps, c(0.025, 0.975))
+
+tibble(measure = c("Gap before matching orbits",
+                   "Gap after matching orbits",
+                   "95% bootstrap interval (low)",
+                   "95% bootstrap interval (high)",
+                   "Permutation p-value",
+                   "Gap after matching orbits, without SpaceX"),
+       value = c(raw_gap * 100, orbit_gap * 100, boot_ci[1] * 100, boot_ci[2] * 100,
+                 p_value, orbit_gap_no_spacex * 100)) |>
+  gt() |>
+  cols_label(measure = "Measure", value = "Value") |>
+  fmt_number(columns = value, decimals = 2) |>
+  tab_header(title = "Commercial Minus Government Success Rate",
+             subtitle = "Percentage points (p-value as a proportion)") |>
+  tab_source_note("Source: Launch Library 2 and GCAT (team master file)") |>
+  rocket_theme()
+```
+
+## How Bad Are the Failures?
+
+
+```{r}
+#| label: severity
+# GCAT definitions: https://planet4589.org/space/gcat/web/intro/success.html
+# LaunchCode ends in a score: OF40 = 0.40. No number means S = 1 and F = 0.
+# FailCode = stage + cause, e.g. S2P = stage 2 propulsion. "-", U, UX = unknown.
+NON_SUCCESS <- SQ1_DATA |>
+  filter(outcome != "success") |>
+  mutate(
+    gcat_score = case_when(
+      str_detect(LaunchCode, "[0-9]") ~ as.numeric(str_extract(LaunchCode, "[0-9]+")) / 100,
+      str_sub(LaunchCode, 2, 2) == "S" ~ 1,
+      str_sub(LaunchCode, 2, 2) == "F" ~ 0
+    ),
+    fail_code = str_remove_all(FailCode, "[?*]"),
+    fail_where = case_when(
+      is.na(fail_code) | fail_code %in% c("-", "U", "UX") ~ "Unknown",
+      str_detect(fail_code, "^S[01]") ~ "First stage or boosters",
+      str_detect(fail_code, "^S[2-9]") ~ "Upper stage",
+      str_detect(fail_code, "^P[AGIP]") | fail_code == "FF" ~ "Fairing or payload separation",
+      TRUE ~ "Other"
+    ),
+    fail_why = case_when(
+      is.na(fail_code) | fail_code %in% c("-", "U", "UX") ~ "Unknown",
+      str_detect(fail_code, "^S[0-9][PIRUB]") | fail_code %in% c("PP", "PI") ~ "Engine / propulsion",
+      str_detect(fail_code, "^S[0-9]G") | fail_code == "PG" ~ "Guidance / control",
+      str_detect(fail_code, "^S[0-9]S") | fail_code %in% c("PA", "FF") ~ "Separation / fairing",
+      TRUE ~ "Other"
+    )
+  )
+
+severity_summary <- function(data) {
+  data |>
+    group_by(analysis_sector) |>
+    summarize(non_successes = n(),
+              partial_share = mean(outcome == "partial_failure"),
+              mean_score = mean(gcat_score, na.rm = TRUE),
+              total_loss_share = mean(gcat_score == 0, na.rm = TRUE))
+}
+
+bind_rows(severity_summary(NON_SUCCESS) |> mutate(sample = "All launches"),
+          severity_summary(NON_SUCCESS |> filter(provider_id != 121)) |> mutate(sample = "Without SpaceX"),
+          severity_summary(NON_SUCCESS |> filter(gcat_outcome == "failure")) |>
+            mutate(sample = "LL2 and GCAT both say failure")) |>
+  gt(groupname_col = "sample") |>
+  cols_label(analysis_sector = "Sector",
+             non_successes = "Not Successful",
+             partial_share = "Partial Failures (LL2)",
+             mean_score = "Average GCAT Score",
+             total_loss_share = "Total Losses (GCAT score 0)") |>
+  fmt_percent(columns = c(partial_share, total_loss_share), decimals = 0) |>
+  fmt_number(columns = mean_score, decimals = 2) |>
+  tab_header(title = "Severity of Launches That Were Not Successful, by Sector") |>
+  tab_source_note("Sources: Launch Library 2; GCAT (J. McDowell)") |>
+  rocket_theme()
+```
+
+```{r}
+#| label: severity-tests
+# Partial vs full failure (LL2)
+fisher.test(table(NON_SUCCESS$analysis_sector, NON_SUCCESS$outcome))
+
+# GCAT score: permutation test on the difference in averages
+SCORED <- NON_SUCCESS |> filter(!is.na(gcat_score))
+score_gap <- mean(SCORED$gcat_score[SCORED$analysis_sector == "commercial"]) -
+  mean(SCORED$gcat_score[SCORED$analysis_sector == "government"])
+
+set.seed(9750)
+perm_score_gaps <- replicate(5000, {
+  shuffled <- sample(SCORED$analysis_sector)
+  mean(SCORED$gcat_score[shuffled == "commercial"]) - mean(SCORED$gcat_score[shuffled == "government"])
+})
+mean(abs(perm_score_gaps) >= abs(score_gap))
+
+# Where and why: is the mix different between sectors?
+fisher.test(table(NON_SUCCESS$analysis_sector, NON_SUCCESS$fail_where), simulate.p.value = TRUE, B = 10000)
+fisher.test(table(NON_SUCCESS$analysis_sector, NON_SUCCESS$fail_why), simulate.p.value = TRUE, B = 10000)
+```
+
+```{r}
+#| label: where-why
+NON_SUCCESS |>
+  count(analysis_sector, fail_where) |>
+  group_by(analysis_sector) |>
+  mutate(share = n / sum(n)) |>
+  ungroup() |>
+  select(-n) |>
+  pivot_wider(names_from = analysis_sector, values_from = share) |>
+  gt() |>
+  cols_label(fail_where = "Where It Failed",
+             commercial = "Commercial",
+             government = "Government") |>
+  fmt_percent(columns = c(commercial, government), decimals = 0) |>
+  tab_header(title = "Share of Unsuccessful Launches by Part of the Rocket That Failed") |>
+  tab_source_note("Source: GCAT FailCode") |>
+  rocket_theme()
+
+NON_SUCCESS |>
+  count(analysis_sector, fail_why) |>
+  group_by(analysis_sector) |>
+  mutate(share = n / sum(n)) |>
+  ungroup() |>
+  select(-n) |>
+  pivot_wider(names_from = analysis_sector, values_from = share) |>
+  gt() |>
+  cols_label(fail_why = "Cause",
+             commercial = "Commercial",
+             government = "Government") |>
+  fmt_percent(columns = c(commercial, government), decimals = 0) |>
+  tab_header(title = "Share of Unsuccessful Launches by Cause of Failure") |>
+  tab_source_note("Source: GCAT FailCode") |>
+  rocket_theme()
+```
+
+```{r}
+#| label: ll2-vs-gcat
+# Launches LL2 calls a failure but GCAT counts as a success
+NON_SUCCESS |>
+  filter(gcat_outcome == "success") |>
+  select(net, analysis_sector, provider_name, rocket_name_reported, outcome, LaunchCode, FailCode) |>
+  mutate(net = as.Date(net)) |>
+  gt() |>
+  cols_label(net = "Date",
+             analysis_sector = "Sector",
+             provider_name = "Provider",
+             rocket_name_reported = "Rocket",
+             outcome = "LL2 Outcome",
+             LaunchCode = "GCAT Code",
+             FailCode = "GCAT Fail Code") |>
+  tab_header(title = "Launches Where LL2 and GCAT Disagree on the Outcome") |>
+  tab_source_note("Sources: Launch Library 2; GCAT") |>
+  rocket_theme()
+```
