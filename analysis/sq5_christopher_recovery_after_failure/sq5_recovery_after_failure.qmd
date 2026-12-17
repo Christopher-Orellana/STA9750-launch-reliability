@@ -2,12 +2,19 @@
 title: "After a launch fails, how long until the next success?"
 subtitle: "Team Rocket · Recovery after failure, 2000–2025"
 author: "Christopher Orellana"
+params:
+  rebuild: false
 format:
   html:
     theme: default
     embed-resources: true
     code-fold: true
     toc: true
+    toc-location: right
+    toc-depth: 2
+    code-tools:
+      source: false
+    code-overflow: wrap
     toc-title: "In this report"
 fig-width: 9
 fig-height: 4
@@ -28,41 +35,1058 @@ figure figcaption, .quarto-float-caption { color: #36495b; border-left: 3px soli
 main table.table th { background: var(--navy); color: white; }
 main table.table td { background: var(--cream); color: var(--navy); }
 div.sourceCode { background: #fffcf6; border-left: 3px solid #d78b52; }
+#explorer {padding:1.25rem;border:1px solid #c7c7bf;background:#fffdf9;border-radius:8px;margin:1rem 0}
+#explorer .choices {display:flex;gap:.8rem 1.2rem;flex-wrap:wrap;align-items:center}
+#explorer select {padding:.3rem .5rem;border:1px solid var(--navy);border-radius:4px}
+#explorer input {accent-color:var(--navy)}
+#results {margin:1.3rem 0;font-weight:600;font-variant-numeric:tabular-nums}
+#results span {display:block;height:1.05rem;margin-top:.25rem;background:var(--navy)}
+#results span.Commercial {background:#e17b39}
+#TOC .nav-link {color:#37475b}
+main .gt_table {font-family:inherit}
+@media print {details.code-fold, .choices {display:none}}
+#title-block-header .quarto-code-tools .btn, #quarto-code-tools-menu { color: white; }
 </style>
+
+## What happens after a launch failure?
+
+Our team looked at how launch success rates differed between commercial and government providers from 2000 to 2025. My part of the project focused on what happened after a launch failed.
+
+I wanted to know how long it took the same provider to have another successful launch and how many attempts it took. I also wanted to see if the answer changed when I only counted launches using the same rocket design that failed.
+
+When I counted any rocket, the median wait was 109 days for government providers and 211 for commercial providers. For the same design, it was 750 days for government and 384 for commercial. Both groups typically succeeded on their next attempt.
+
+## How we collected the data
+
+We wrote a set of [R scripts for Team Rocket](https://github.com/Christopher-Orellana/STA9750-launch-reliability/tree/main/scripts) to pull the data from [Launch Library 2](https://ll.thespacedevs.com/) (LL2). The launch records told us when each flight took place. We also needed to know who launched the rocket, which design they used and how the flight ended. We got that information from five parts of the API.
+
+| LL2 records | Pages | Records |
+|:--|--:|--:|
+| Launches | 75 | 7,402 |
+| Rocket configurations | 6 | 532 |
+| Agencies | 4 | 350 |
+| Agency types | 1 | 6 |
+| Launch statuses | 1 | 9 |
+
+We collected 87 pages of data with up to 100 records per page. For the launches alone, we had to go through 75 pages. Our code followed the link to the next page and saved each response. If we hit the request limit, the code waited and tried again. If the download stopped, we could pick up where we left off.
+
+We checked the number of records against the totals from the API and checked for duplicate IDs. The code below is our team's shared work. My recovery analysis starts after we put the launch records together.
+
+```{r}
+#| label: ll2_api
+#| eval: false
+#| code-summary: "Request pages, save responses and handle rate limits"
+# Shared setup and download helpers. Sourcing this file does not call the API.
+
+load_packages <- function() {
+  packages <- c("httr2", "jsonlite", "dplyr", "purrr", "tibble",
+                "lubridate", "here", "readr")
+  missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+  if (requireNamespace("dplyr", quietly = TRUE) && utils::packageVersion("dplyr") < "1.1.0") {
+    missing <- unique(c(missing, "dplyr"))
+  }
+  if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+  invisible(lapply(packages, \(package) suppressPackageStartupMessages(
+    library(package, character.only = TRUE))))
+}
+
+# All paths are relative to the project, so teammates can use different computers.
+path_raw <- function(...) here::here("data", "raw", "production", ...)
+path_processed <- function(...) here::here("data", "processed", ...)
+
+# Write to a temporary file first, so an interruption cannot leave half an RDS file.
+save_rds_safely <- function(object, path) {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  temporary <- paste0(path, ".tmp")
+  saveRDS(object, temporary)
+  if (!file.rename(temporary, path)) stop("Cannot replace: ", path, ". The temporary file is retained.")
+}
+
+# Only use production for the shared snapshot. Development data must stay separate.
+ll2_base_url <- function() {
+  if (tolower(Sys.getenv("LL2_USE_DEV")) == "true") {
+    stop("This pipeline is production-only. Set LL2_USE_DEV=false and restart R.")
+  }
+  "https://ll.thespacedevs.com/2.3.0/"
+}
+
+# Prevent two downloaders in this repository from spending the same request budget.
+acquire_download_lock <- function() {
+  dir.create(path_raw(), recursive = TRUE, showWarnings = FALSE)
+  lock <- path_raw("download.lock")
+  if (!dir.create(lock, showWarnings = FALSE)) {
+    stop("A download lock exists. If no downloader is running, remove data/raw/",
+         "production/download.lock and retry. Never run two downloaders together.")
+  }
+  writeLines(as.character(Sys.getpid()), file.path(lock, "process_id.txt"))
+  lock
+}
+
+# Remember request times across restarts. All five endpoints share the same budget.
+# The first 15 requests may fit in one hour; later requests wait for a slot.
+# API use outside this repository can still cause HTTP 429, handled below.
+wait_for_request_slot <- function() {
+  history_path <- path_raw("request_times.rds")
+  history <- if (file.exists(history_path)) readRDS(history_path) else numeric()
+  now <- as.numeric(Sys.time())
+  history <- history[history > now - 3605]
+  if (!nzchar(Sys.getenv("LL2_API_KEY")) && length(history) >= 15L) {
+    wait <- max(1, history[length(history) - 14L] + 3605 - now)
+    message("Rate limit: waiting approximately ", ceiling(wait / 60), " minutes.")
+    # Short sleeps keep R responsive to the Stop button.
+    end <- Sys.time() + wait
+    while (Sys.time() < end) Sys.sleep(min(5, as.numeric(difftime(end, Sys.time(), units = "secs"))))
+  }
+  if (nzchar(Sys.getenv("LL2_API_KEY"))) Sys.sleep(1)
+  history <- c(history, as.numeric(Sys.time()))
+  save_rds_safely(history, history_path)
+}
+
+# Fetch a page only if it has not already been saved for this exact URL.
+ll2_get_page <- function(url, cache_path) {
+  # Do not send an API key to a different host via an unexpected pagination link.
+  if (!startsWith(url, ll2_base_url())) stop("Unexpected pagination URL: ", url)
+  if (file.exists(cache_path)) {
+    saved <- readRDS(cache_path)
+    if (!identical(saved$url, url)) stop("Cached URL differs. Use a fresh snapshot folder.")
+    return(saved)
+  }
+  for (attempt in seq_len(4L)) {
+    wait_for_request_slot()
+    request <- httr2::request(url) |>
+      httr2::req_user_agent("Mozilla/5.0 (Team Rocket STA9750 academic data project)") |>
+      httr2::req_headers(Accept = "application/json") |>
+      httr2::req_timeout(120) |>
+      httr2::req_options(followlocation = FALSE) |>
+      httr2::req_error(is_error = \(response) FALSE)
+    key <- Sys.getenv("LL2_API_KEY")
+    if (nzchar(key)) request <- httr2::req_headers(request, Authorization = paste("Token", key))
+    response <- tryCatch(httr2::req_perform(request), error = \(e) NULL)
+    code <- if (is.null(response)) 0L else httr2::resp_status(response)
+    if (code == 200L) {
+      # Keep the original JSON text, plus retrieval metadata, in each cache file.
+      saved <- list(url = url, retrieved_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
+                    json = httr2::resp_body_string(response))
+      body <- jsonlite::fromJSON(saved$json, simplifyVector = FALSE)
+      if (!all(c("count", "next", "results") %in% names(body)) || !is.list(body$results)) {
+        stop("Unexpected page structure at ", url)
+      }
+      save_rds_safely(saved, cache_path)
+      return(saved)
+    }
+    if (!(code %in% c(0L, 429L, 500L, 502L, 503L, 504L))) {
+      stop("HTTP ", code, " at ", url, ". No CSV was published for this run.")
+    }
+    if (attempt == 4L) stop("Request failed four times. Cached pages are safe; rerun later.")
+    retry_after <- if (is.null(response)) NULL else httr2::resp_header(response, "Retry-After")
+    seconds <- suppressWarnings(as.numeric(retry_after))
+    # Retry-After may contain an HTTP date instead of a number of seconds.
+    if (length(seconds) != 1L || is.na(seconds)) {
+      retry_date <- if (is.null(retry_after)) NA else as.POSIXct(
+        retry_after, format = "%a, %d %b %Y %H:%M:%S", tz = "GMT")
+      seconds <- as.numeric(difftime(retry_date, Sys.time(), units = "secs"))
+    }
+    if (length(seconds) != 1L || !is.finite(seconds)) seconds <- if (code == 429L) 3605 else 30
+    end <- Sys.time() + max(seconds + 5, 5)
+    message("HTTP ", code, "; waiting before retry. Saved pages will be reused.")
+    while (Sys.time() < end) Sys.sleep(min(5, as.numeric(difftime(end, Sys.time(), units = "secs"))))
+  }
+}
+
+# Follow the API's next links. A capped sample is explicitly marked incomplete.
+ll2_fetch_all <- function(endpoint, query, max_pages = Inf) {
+  url <- httr2::request(paste0(ll2_base_url(), endpoint)) |>
+    httr2::req_url_query(!!!query) |>
+    purrr::pluck("url")
+  first_url <- url
+  folder <- path_raw(gsub("/", "_", sub("/$", "", sub("/previous/", "/", endpoint))))
+  records <- list()
+  seen_urls <- character()
+  expected_count <- NULL
+  page_number <- 0L
+  while (!is.null(url) && page_number < max_pages) {
+    if (url %in% seen_urls) stop("Repeated pagination link: ", url)
+    seen_urls <- c(seen_urls, url)
+    page_number <- page_number + 1L
+    saved <- ll2_get_page(url, file.path(folder, sprintf("page_%05d.rds", page_number)))
+    page <- jsonlite::fromJSON(saved$json, simplifyVector = FALSE)
+    if (is.null(expected_count)) expected_count <- page$count
+    if (!identical(page$count, expected_count)) {
+      stop("API total changed during pagination for ", endpoint,
+           ". Review the cached snapshot before continuing.")
+    }
+    if (!length(page$results) && !is.null(page[["next"]])) stop("Empty page with a next link.")
+    records <- c(records, page$results)
+    url <- page[["next"]]
+    progress <- tibble::tibble(endpoint, initial_url = first_url, pages = page_number,
+                               records = length(records), expected_count,
+                               complete = is.null(url), next_url = if (is.null(url)) NA_character_ else url,
+                               last_retrieval_utc = saved$retrieved_at_utc)
+    dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+    readr::write_csv(progress, file.path(folder, "progress.csv"))
+    message(endpoint, " page ", page_number, ": ", length(records), "/", expected_count, " records")
+  }
+  ids <- vapply(records, \(x) as.character(x$id), character(1))
+  if (anyNA(ids) || anyDuplicated(ids)) stop("Missing or duplicate IDs in ", endpoint)
+  complete <- is.null(url)
+  if (complete && length(records) != expected_count) stop("Record count does not match API total.")
+  list(records = records, complete = complete, progress = progress)
+}
+```
+
+```{r}
+#| label: 01_pull_data
+#| eval: false
+#| code-summary: "Collect all five sets of records and check the totals"
+# Run from the open RStudio project. Use --sample on the command line for one page
+# per endpoint, or set sample_only <- TRUE below while checking a small extract.
+# If the system library is read-only, install packages into R's normal user library.
+if (file.access(.libPaths()[1], 2) != 0) {
+  user_library <- path.expand(strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1]][1])
+  if (!nzchar(user_library)) stop("Please configure a writable R user library.")
+  dir.create(user_library, recursive = TRUE, showWarnings = FALSE)
+  .libPaths(c(user_library, .libPaths()))
+}
+if (!requireNamespace("here", quietly = TRUE)) install.packages("here", repos = "https://cloud.r-project.org")
+here::i_am("scripts/01_pull_data.R")
+source(here::here("R", "ll2_api.R"))
+load_packages()
+source(here::here("R", "flatten.R"))
+source(here::here("R", "classify.R"))
+source(here::here("R", "master_table.R"))
+
+# Read local credentials without displaying them. No key is needed for free access.
+if (file.exists(here::here(".Renviron"))) readRenviron(here::here(".Renviron"))
+sample_only <- "--sample" %in% commandArgs(trailingOnly = TRUE)
+
+run_download <- function(sample_only = FALSE) {
+  lock <- acquire_download_lock()
+  on.exit(unlink(lock, recursive = TRUE), add = TRUE)
+  max_pages <- if (sample_only) 1L else Inf
+  output <- if (sample_only) path_processed("sample", "source_tables") else path_processed("source_tables")
+  dir.create(output, recursive = TRUE, showWarnings = FALSE)
+  manifest_path <- file.path(output, "source_manifest.csv")
+  # The manifest is the completion marker. Do not let a failed run look complete.
+  if (file.exists(manifest_path)) unlink(manifest_path)
+
+  # All lists use 100 records per page, the documented maximum. Preserve suborbital
+  # records for review; the team must decide its final orbital/suborbital scope.
+  definitions <- list(
+    launch_statuses = list("config/launch_statuses/", list(limit = 100)),
+    agency_types = list("config/agency_types/", list(limit = 100)),
+    agencies = list("agencies/", list(mode = "detailed", limit = 100, ordering = "id")),
+    launcher_configurations = list("launcher_configurations/", list(mode = "detailed", limit = 100, ordering = "name")),
+    launches = list("launches/previous/", list(mode = "detailed", limit = 100,
+      ordering = "-net,id", net__lt = "2026-01-01T00:00:00Z", include_suborbital = "true"))
+  )
+  downloaded <- purrr::map(definitions, \(item) ll2_fetch_all(item[[1]], item[[2]], max_pages))
+  if (!sample_only && !all(vapply(downloaded, \(x) x$complete, logical(1)))) {
+    stop("Download incomplete. Final source CSVs were not published.")
+  }
+  # Separate extraction functions handle the different nested structures.
+  tables <- list(
+    launches = flatten_launches(downloaded$launches$records),
+    agencies = flatten_agencies(downloaded$agencies$records),
+    launcher_configurations = flatten_configs(downloaded$launcher_configurations$records),
+    launch_statuses = flatten_statuses(downloaded$launch_statuses$records),
+    agency_types = flatten_agency_types(downloaded$agency_types$records),
+    configuration_families = flatten_config_families(downloaded$launcher_configurations$records),
+    launch_stage_recovery = flatten_stages(downloaded$launches$records)
+  )
+  keys <- list("launch_id", "agency_id", "config_id", "status_id", "agency_type_id",
+               c("config_id", "family_id"), c("launch_id", "stage_flight_id"))
+  for (i in seq_along(tables)) check_unique_key(tables[[i]], keys[[i]], names(tables)[i])
+  for (name in names(tables)) readr::write_csv(tables[[name]], file.path(output, paste0(name, ".csv")), na = "")
+  files <- paste0(names(tables), ".csv")
+  manifest <- tibble::tibble(
+    file = files, rows = vapply(tables, nrow, integer(1)),
+    md5 = unname(tools::md5sum(file.path(output, files))),
+    complete = !sample_only,
+    generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE)
+  )
+  readr::write_csv(dplyr::bind_rows(purrr::map(downloaded, "progress")),
+                   file.path(output, "download_summary.csv"), na = "")
+  readr::write_csv(manifest, manifest_path)
+  if (sample_only) {
+    message("SAMPLE ONLY: files are in data/processed/sample/source_tables; do not analyze them as complete data.")
+  } else {
+    message("All source files are complete. Run scripts/02_build_master_tables.R next.")
+  }
+  invisible(manifest)
+}
+
+run_download(sample_only)
+```
+
+
+### Putting the records together
+
+LL2 returns data in JSON format. Some details, like the provider's ID, sit inside the launch record. We pulled those values into columns and used the IDs to connect each launch to its provider, rocket and outcome. We checked that each launch still appeared once after the joins.
+
+We kept earlier flights so the team could check how much experience a rocket already had in 2000. Of the 7,402 launches we collected through 2025, 2,960 were in our study period.
+
+```{r}
+#| label: flatten
+#| eval: false
+#| code-summary: "Extract the fields from each JSON response"
+# Convert nested API objects into small, rectangular tables for CSV files.
+# NULL means genuinely missing. A missing field name raises an error instead of
+# silently making an all-NA column when the API changes or a path is misspelled.
+pick <- function(x, ...) {
+  for (key in list(...)) {
+    if (is.null(x)) return(NULL)
+    if (!is.list(x) || !(key %in% names(x))) stop("Expected API field is absent: ", key)
+    x <- x[[key]]
+  }
+  x
+}
+
+# These helpers keep missing values and column types consistent across records.
+text_value <- function(x, ...) {
+  value <- pick(x, ...)
+  if (is.null(value)) return(NA_character_)
+  if (length(value) != 1L || is.list(value)) stop("Expected a single text value.")
+  value <- as.character(value)
+  if (!nzchar(trimws(value))) NA_character_ else value
+}
+number_value <- function(x, ...) {
+  value <- pick(x, ...)
+  if (is.null(value)) return(NA_real_)
+  if (!is.numeric(value) || length(value) != 1L) stop("Expected a single number.")
+  as.double(value)
+}
+logical_value <- function(x, ...) {
+  value <- pick(x, ...)
+  if (is.null(value)) return(NA)
+  if (!is.logical(value) || length(value) != 1L) stop("Expected TRUE or FALSE.")
+  value
+}
+
+# A NULL template supplies column names even if an endpoint or nested list is empty.
+rows_to_table <- function(records, convert) {
+  dplyr::bind_rows(convert(NULL)[0, ], purrr::map(records, convert))
+}
+
+flatten_launches <- function(records) {
+  rows_to_table(records, \(x) tibble::tibble(
+    launch_id = text_value(x, "id"),
+    launch_name = text_value(x, "name"),
+    source_url = text_value(x, "url"),
+    launch_designator = text_value(x, "launch_designator"),
+    net = text_value(x, "net"),
+    net_precision = text_value(x, "net_precision", "name"),
+    last_updated = text_value(x, "last_updated"),
+    status_id = text_value(x, "status", "id"),
+    status_name_reported = text_value(x, "status", "name"),
+    failure_description = text_value(x, "failreason"),
+    provider_id = text_value(x, "launch_service_provider", "id"),
+    provider_name_reported = text_value(x, "launch_service_provider", "name"),
+    provider_type_id_reported = text_value(x, "launch_service_provider", "type", "id"),
+    rocket_config_id = text_value(x, "rocket", "configuration", "id"),
+    rocket_name_reported = text_value(x, "rocket", "configuration", "full_name"),
+    mission_type = text_value(x, "mission", "type"),
+    mission_description = text_value(x, "mission", "description"),
+    orbit_id = text_value(x, "mission", "orbit", "id"),
+    orbit_name = text_value(x, "mission", "orbit", "name"),
+    orbit_body_name = text_value(x, "mission", "orbit", "celestial_body", "name"),
+    pad_id = text_value(x, "pad", "id"),
+    pad_name = text_value(x, "pad", "name"),
+    pad_country = text_value(x, "pad", "country", "alpha_3_code"),
+    location_name = text_value(x, "pad", "location", "name"),
+    launch_body_name = text_value(x, "pad", "location", "celestial_body", "name"),
+    # Keep this as an API-reported value, not a replacement for configuration experience.
+    orbital_launch_attempt_count = number_value(x, "orbital_launch_attempt_count"),
+    stage_records = length(pick(x, "rocket", "launcher_stage"))
+  ))
+}
+
+flatten_agencies <- function(records) {
+  rows_to_table(records, \(x) tibble::tibble(
+    agency_id = text_value(x, "id"), agency_name = text_value(x, "name"),
+    agency_abbrev = text_value(x, "abbrev"),
+    agency_type_id = text_value(x, "type", "id"),
+    agency_type_reported = text_value(x, "type", "name"),
+    agency_founding_year = number_value(x, "founding_year"),
+    agency_description = text_value(x, "description")
+  ))
+}
+
+flatten_configs <- function(records) {
+  rows_to_table(records, \(x) tibble::tibble(
+    config_id = text_value(x, "id"), config_name = text_value(x, "full_name"),
+    config_variant = text_value(x, "variant"),
+    config_is_placeholder = logical_value(x, "is_placeholder"),
+    config_reusable = logical_value(x, "reusable"),
+    config_maiden_flight = text_value(x, "maiden_flight"),
+    manufacturer_id = text_value(x, "manufacturer", "id"),
+    config_description = text_value(x, "description"),
+    config_min_stages = number_value(x, "min_stage"),
+    config_max_stages = number_value(x, "max_stage"),
+    leo_capacity_kg = number_value(x, "leo_capacity"),
+    gto_capacity_kg = number_value(x, "gto_capacity"),
+    family_records = length(pick(x, "families"))
+  ))
+}
+
+flatten_statuses <- function(records) {
+  rows_to_table(records, \(x) tibble::tibble(
+    status_id = text_value(x, "id"), status_name = text_value(x, "name"),
+    status_abbrev = text_value(x, "abbrev"),
+    status_description = text_value(x, "description")
+  ))
+}
+flatten_agency_types <- function(records) {
+  rows_to_table(records, \(x) tibble::tibble(
+    agency_type_id = text_value(x, "id"), agency_type = text_value(x, "name")
+  ))
+}
+
+# A configuration may belong to several families. Preserve every relationship.
+flatten_config_families <- function(records) {
+  template <- tibble::tibble(config_id = character(), family_id = character(),
+                             family_name = character(), parent_family_id = character())
+  rows <- purrr::map(records, \(config) {
+    purrr::map(pick(config, "families"), \(family) tibble::tibble(
+      config_id = text_value(config, "id"), family_id = text_value(family, "id"),
+      family_name = text_value(family, "name"),
+      parent_family_id = text_value(family, "parent", "id")
+    )) |> dplyr::bind_rows()
+  })
+  dplyr::bind_rows(template, rows)
+}
+
+# A launch may have zero, one, or several recorded stages. No stage record is
+# missing coverage, not evidence that no landing was attempted.
+flatten_stages <- function(records) {
+  convert <- function(launch, stage) tibble::tibble(
+    launch_id = text_value(launch, "id"), stage_flight_id = text_value(stage, "id"),
+    stage_type = text_value(stage, "type"),
+    launcher_id = text_value(stage, "launcher", "id"),
+    launcher_serial_number = text_value(stage, "launcher", "serial_number"),
+    launcher_is_placeholder = logical_value(stage, "launcher", "is_placeholder"),
+    reused = logical_value(stage, "reused"),
+    launcher_flight_number = number_value(stage, "launcher_flight_number"),
+    previous_flight_date = text_value(stage, "previous_flight_date"),
+    turnaround_duration = text_value(stage, "turn_around_time"),
+    landing_id = text_value(stage, "landing", "id"),
+    landing_attempt = logical_value(stage, "landing", "attempt"),
+    landing_success = logical_value(stage, "landing", "success"),
+    landing_description = text_value(stage, "landing", "description"),
+    landing_type = text_value(stage, "landing", "type", "name")
+  )
+  rows <- purrr::map(records, \(launch) {
+    purrr::map(pick(launch, "rocket", "launcher_stage"), \(stage) convert(launch, stage)) |>
+      dplyr::bind_rows()
+  })
+  dplyr::bind_rows(convert(NULL, NULL)[0, ], rows) |>
+    dplyr::mutate(recovery_outcome = dplyr::case_when(
+      is.na(landing_attempt) ~ "unknown",
+      !landing_attempt ~ "not_attempted",
+      is.na(landing_success) ~ "unknown",
+      landing_success ~ "success",
+      TRUE ~ "failure"
+    ))
+}
+```
+
+```{r}
+#| label: classify
+#| eval: false
+#| code-summary: "Classify providers and launch outcomes"
+# Baseline rules verified against the downloaded LL2 reference labels.
+# Preserve partial failure as its own outcome, not a fractional success score.
+classify_outcome <- function(status_name) {
+  dplyr::case_when(
+    status_name == "Launch Successful" ~ "success",
+    status_name == "Launch Failure" ~ "failure",
+    status_name == "Launch was a Partial Failure" ~ "partial_failure",
+    TRUE ~ "other"
+  )
+}
+
+# Leave this empty until the team agrees on an exception and records its reason.
+# Match by provider ID instead of a name that may change spelling.
+sector_overrides <- tibble::tibble(
+  provider_id = character(), sector = character(), reason = character()
+)
+
+classify_sector <- function(agency_type, provider_id, overrides = sector_overrides) {
+  if (anyDuplicated(overrides$provider_id) || anyNA(overrides$provider_id) ||
+      anyNA(overrides$sector) || anyNA(overrides$reason) ||
+      any(!nzchar(trimws(overrides$reason))) ||
+      any(!overrides$sector %in% c("commercial", "government", "unknown"))) {
+    stop("Each sector override needs one provider ID, a valid sector, and a reason.")
+  }
+  baseline <- dplyr::case_when(
+    agency_type == "Commercial" ~ "commercial",
+    agency_type == "Government" ~ "government",
+    TRUE ~ "unknown"
+  )
+  # Private, multinational, educational, and missing types remain unknown.
+  replacement <- overrides$sector[match(provider_id, overrides$provider_id)]
+  dplyr::coalesce(replacement, baseline)
+}
+```
+
+```{r}
+#| label: master_table
+#| eval: false
+#| code-summary: "Join the tables and check for duplicate launches"
+# Stop on duplicate keys instead of silently keeping an arbitrary record.
+check_unique_key <- function(table, columns, label) {
+  keys <- table[, columns, drop = FALSE]
+  if (anyNA(keys) || anyDuplicated(keys)) stop(label, " has missing or duplicate keys.")
+  invisible(table)
+}
+
+# CSV files do not retain R types. Use our extraction template to read them back
+# consistently: IDs stay text, measurements stay numeric, and flags stay logical.
+read_source_csv <- function(path, template) {
+  types <- vapply(template, \(column) switch(typeof(column),
+    character = "c", double = "d", integer = "i", logical = "l",
+    stop("Unexpected CSV column type")), character(1))
+  table <- readr::read_csv(path, col_types = paste0(types, collapse = ""),
+                            na = "", show_col_types = FALSE)
+  if (!identical(names(table), names(template)) || nrow(readr::problems(table))) {
+    stop("CSV columns or types do not match the expected structure: ", path)
+  }
+  table
+}
+
+# Parse dates in UTC, and reject unparseable nonmissing values.
+parse_utc <- function(x) {
+  result <- lubridate::ymd_hms(x, tz = "UTC", quiet = TRUE)
+  if (any(!is.na(x) & is.na(result))) stop("An API timestamp could not be parsed.")
+  result
+}
+
+# This is the shared join. Each lookup contributes at most one row to a launch.
+build_master_table <- function(launches, agencies, configs, statuses, agency_types,
+                               year_range = NULL) {
+  check_unique_key(launches, "launch_id", "Launches")
+  check_unique_key(agencies, "agency_id", "Agencies")
+  check_unique_key(configs, "config_id", "Configurations")
+  check_unique_key(statuses, "status_id", "Statuses")
+  check_unique_key(agency_types, "agency_type_id", "Agency types")
+  master <- launches |>
+    dplyr::left_join(agencies, by = c("provider_id" = "agency_id"), relationship = "many-to-one") |>
+    dplyr::left_join(agency_types, by = "agency_type_id", relationship = "many-to-one") |>
+    dplyr::left_join(configs, by = c("rocket_config_id" = "config_id"), relationship = "many-to-one") |>
+    dplyr::left_join(statuses, by = "status_id", relationship = "many-to-one") |>
+    dplyr::mutate(
+      net = parse_utc(net), year = lubridate::year(net),
+      last_updated = parse_utc(last_updated),
+      config_maiden_flight = as.Date(config_maiden_flight),
+      provider_name = dplyr::coalesce(agency_name, provider_name_reported),
+      outcome = classify_outcome(status_name),
+      sector = classify_sector(agency_type, provider_id),
+      sector_rule = dplyr::if_else(provider_id %in% sector_overrides$provider_id,
+                                   "team_override", "current_agency_type"),
+      analysis_eligible = outcome %in% c("success", "failure", "partial_failure"),
+      provider_join_missing = is.na(agency_name),
+      config_join_missing = is.na(config_name),
+      status_join_missing = is.na(status_name),
+      agency_type_join_missing = is.na(agency_type),
+      provider_type_disagrees = !is.na(provider_type_id_reported) & !is.na(agency_type_id) &
+        provider_type_id_reported != agency_type_id
+    )
+  if (nrow(master) != nrow(launches)) stop("A join changed the number of launches.")
+  if (anyNA(master$net) || any(master$net >= as.POSIXct("2026-01-01", tz = "UTC"))) {
+    stop("Missing launch dates or launches outside the requested upper cutoff.")
+  }
+  if (any(master$status_join_missing)) stop("Some launch statuses have no reference entry.")
+  if (any(master$status_name_reported != master$status_name, na.rm = TRUE)) {
+    stop("Embedded status labels disagree with the status reference snapshot.")
+  }
+
+  # Count only prior records with terminal outcomes for identified configurations.
+  # Same-timestamp launches receive the same prior count; do not invent an order.
+  experience <- master |>
+    dplyr::filter(!is.na(rocket_config_id), !config_join_missing,
+                  !is.na(config_is_placeholder), !config_is_placeholder) |>
+    dplyr::group_by(rocket_config_id, net) |>
+    dplyr::summarise(completed_here = sum(analysis_eligible),
+                     unresolved_here = sum(!analysis_eligible),
+                     records_at_timestamp = dplyr::n(), .groups = "drop") |>
+    dplyr::arrange(rocket_config_id, net) |>
+    dplyr::group_by(rocket_config_id) |>
+    dplyr::mutate(prior_flights = cumsum(completed_here) - completed_here,
+                   prior_unresolved_records = cumsum(unresolved_here) - unresolved_here) |>
+    dplyr::ungroup() |>
+    dplyr::select(-completed_here, -unresolved_here)
+  master <- master |>
+    dplyr::left_join(experience, by = c("rocket_config_id", "net"), relationship = "many-to-one") |>
+    dplyr::mutate(
+      flight_number = dplyr::if_else(analysis_eligible & records_at_timestamp == 1L,
+                                      prior_flights + 1L, NA_integer_),
+      experience_order_uncertain = is.na(net_precision) |
+        !(net_precision %in% c("Second", "Minute")) |
+        dplyr::coalesce(records_at_timestamp > 1L, FALSE),
+      # This is age of the configuration, not its launch experience.
+      config_age_days = as.numeric(as.Date(net) - config_maiden_flight)
+    ) |>
+    dplyr::arrange(net, launch_id)
+  # Filtering happens last, after experience has used the available pre-2000 history.
+  if (!is.null(year_range)) master <- dplyr::filter(master, dplyr::between(year, year_range[1], year_range[2]))
+  check_unique_key(master, "launch_id", "Master table")
+  master
+}
+
+# Reports expose missingness and unmatched joins rather than quietly dropping rows.
+write_quality_reports <- function(master, stages, families, folder) {
+  dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+  missingness <- tibble::tibble(
+    field = names(master),
+    missing = vapply(master, \(x) sum(is.na(x)), integer(1)),
+    share_missing = vapply(master, \(x) mean(is.na(x)), double(1)))
+  readr::write_csv(missingness, file.path(folder, "missingness.csv"), na = "")
+  readr::write_csv(dplyr::count(master, sector, outcome), file.path(folder, "sector_outcomes.csv"), na = "")
+  readr::write_csv(dplyr::count(master, year, sector, outcome), file.path(folder, "year_sector_outcomes.csv"), na = "")
+  flags <- c("provider_join_missing", "config_join_missing", "status_join_missing",
+             "agency_type_join_missing", "provider_type_disagrees", "experience_order_uncertain")
+  readr::write_csv(
+    dplyr::filter(master, dplyr::if_any(dplyr::all_of(flags), \(x) x)),
+    file.path(folder, "records_to_review.csv"), na = "")
+  # A first observed flight later than the stated maiden date is a coverage warning.
+  coverage <- master |>
+    dplyr::filter(!is.na(rocket_config_id)) |>
+    dplyr::group_by(rocket_config_id, config_name, config_maiden_flight) |>
+    dplyr::summarise(first_observed_date = min(as.Date(net)),
+                     records = dplyr::n(), .groups = "drop") |>
+    dplyr::mutate(first_observed_after_maiden = first_observed_date > config_maiden_flight)
+  readr::write_csv(coverage, file.path(folder, "configuration_history_coverage.csv"), na = "")
+  if (any(!stages$launch_id %in% master$launch_id)) stop("Stage records refer to absent launches.")
+  if (any(!families$config_id %in% unique(master$rocket_config_id))) {
+    message("Some configurations have no launches in this history; their family links are retained.")
+  }
+}
+```
+
+```{r}
+#| label: 02_build_master_tables
+#| eval: false
+#| code-summary: "Save the full history and the 2000 to 2025 records"
+# This script reads local CSVs only. It never calls the API.
+if (file.access(.libPaths()[1], 2) != 0) {
+  user_library <- path.expand(strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1]][1])
+  if (!nzchar(user_library)) stop("Please configure a writable R user library.")
+  dir.create(user_library, recursive = TRUE, showWarnings = FALSE)
+  .libPaths(c(user_library, .libPaths()))
+}
+if (!requireNamespace("here", quietly = TRUE)) install.packages("here", repos = "https://cloud.r-project.org")
+here::i_am("scripts/02_build_master_tables.R")
+source(here::here("R", "ll2_api.R"))
+load_packages()
+source(here::here("R", "flatten.R"))
+source(here::here("R", "classify.R"))
+source(here::here("R", "master_table.R"))
+
+build_shared_tables <- function() {
+  folder <- path_processed("source_tables")
+  manifest_path <- file.path(folder, "source_manifest.csv")
+  if (!file.exists(manifest_path)) stop("No complete source manifest. Finish 01_pull_data.R first.")
+  manifest <- readr::read_csv(manifest_path, show_col_types = FALSE)
+  templates <- list(
+    launches = flatten_launches(list()), agencies = flatten_agencies(list()),
+    launcher_configurations = flatten_configs(list()),
+    launch_statuses = flatten_statuses(list()), agency_types = flatten_agency_types(list()),
+    configuration_families = flatten_config_families(list()),
+    launch_stage_recovery = flatten_stages(list())
+  )
+  expected_files <- paste0(names(templates), ".csv")
+  if (!identical(manifest$file, expected_files) || anyNA(manifest$complete) || !all(manifest$complete)) {
+    stop("Source manifest is incomplete or lists unexpected files.")
+  }
+  hashes <- unname(tools::md5sum(file.path(folder, expected_files)))
+  if (anyNA(hashes) || !identical(hashes, manifest$md5)) stop("Source files changed or are missing. Rebuild them from the cache.")
+  tables <- purrr::imap(templates, \(template, name) read_source_csv(
+    file.path(folder, paste0(name, ".csv")), template))
+  if (!identical(unname(vapply(tables, nrow, integer(1))), as.integer(manifest$rows))) stop("Source row counts changed.")
+
+  output <- path_processed("combined_launch_tables")
+  dir.create(output, recursive = TRUE, showWarnings = FALSE)
+  completion <- file.path(output, "master_manifest.csv")
+  if (file.exists(completion)) unlink(completion)
+  master <- build_master_table(tables$launches, tables$agencies, tables$launcher_configurations,
+                                tables$launch_statuses, tables$agency_types)
+  study <- dplyr::filter(master, dplyr::between(year, 2000, 2025))
+  write_quality_reports(master, tables$launch_stage_recovery, tables$configuration_families,
+                          path_processed("quality_checks"))
+  files <- c("master_launches_all_history_through_2025.csv", "master_launches_2000_2025.csv")
+  readr::write_csv(master, file.path(output, files[1]), na = "")
+  readr::write_csv(study, file.path(output, files[2]), na = "")
+  readr::write_csv(tibble::tibble(
+    file = files, rows = c(nrow(master), nrow(study)),
+    md5 = unname(tools::md5sum(file.path(output, files))),
+    source_manifest_md5 = unname(tools::md5sum(manifest_path)),
+    generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE)
+  ), completion)
+  print(dplyr::count(study, sector, outcome))
+  message("Master tables saved. Review data/processed/quality_checks before analysis.")
+  invisible(master)
+}
+
+build_shared_tables()
+```
+
+
+### Checking the launch records
+
+We compared the launches with Jonathan McDowell's [General Catalog of Artificial Space Objects](https://planet4589.org/space/gcat/) (GCAT, CC BY). We matched launch identifiers first. For the remaining records, we checked dates and reviewed possible matches individually. We matched 2,690 launches by identifier, 192 by date and 31 by hand. We kept the 46 launches without a match.
+
+One example was the 2006 Pegasus XL launch carrying the ST-5 satellites. It showed up twice in LL2. We kept the entry with the date and identifier that matched GCAT. That left us with 2,959 launches.
+
+```{r}
+#| label: 03_join_gcat
+#| eval: false
+#| code-summary: "Match GCAT records, document corrections and export the CSV"
+# 03_join_gcat.R
+# Purpose: match LL2 launches to GCAT (J. McDowell) in 3 steps:
+#          1) exact designator, 2) same UTC day with a single candidate,
+#          3) manual review (31 launches, each with a note).
+# Input:   master_launches_2000_2025.csv (built by 02_build_master_tables.R)
+#          GCAT launch.tsv (downloaded here if missing)
+# Run:     after scripts 01 and 02, from the open RStudio project
+# Output:  master_launches_2000_2025_gcat.csv (one row per LL2 launch)
+#          gcat_lookup.csv (launch_id -> GCAT Launch_Tag)
+#          ll2_corrections.csv (LL2 rows changed or dropped, with reasons)
+# Note:    manual matches were checked against the GCAT snapshot of
+#          2026-10-24. A fresh download may differ slightly; the checks
+#          below stop the script if a manual tag no longer exists.
+# Data credit: GCAT, J. McDowell, planet4589.org/space/gcat (CC-BY)
+
+library(tidyverse)
+library(here)
+here::i_am("scripts/03_join_gcat.R")
+
+# ---- Paths ----
+# Same folder where 02_build_master_tables.R saves the master file
+out_dir     <- here("data", "processed", "combined_launch_tables")
+ll2_file    <- here(out_dir, "master_launches_2000_2025.csv")
+ll2_manifest <- here(out_dir, "master_manifest.csv")
+gcat_dir    <- here("data", "raw", "gcat")
+gcat_file   <- here(gcat_dir, "gcat_launch.tsv")
+out_joined  <- here(out_dir, "master_launches_2000_2025_gcat.csv")
+out_lookup  <- here(out_dir, "gcat_lookup.csv")
+out_fixes   <- here(out_dir, "ll2_corrections.csv")
+
+dir.create(gcat_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(out_dir,  recursive = TRUE, showWarnings = FALSE)
+
+# ---- LL2 input and corrections ----
+# Same safety rule as script 02: only build from a complete, unchanged master.
+# master_manifest.csv is written by 02 only when it finishes.
+if (!file.exists(ll2_manifest)) {
+  stop("No master manifest. Run scripts/02_build_master_tables.R first.")
+}
+master_manifest <- read_csv(ll2_manifest, show_col_types = FALSE)
+expected_md5 <- master_manifest$md5[master_manifest$file == "master_launches_2000_2025.csv"]
+if (length(expected_md5) != 1 || unname(tools::md5sum(ll2_file)) != expected_md5) {
+  stop("master_launches_2000_2025.csv is missing or changed since script 02. Rerun script 02.")
+}
+
+launches_raw <- read_csv(ll2_file, show_col_types = FALSE)
+
+# Corrections log: every LL2 row we change or drop, with the reason
+ll2_corrections <- tribble(
+  ~launch_id,                             ~action,   ~reason,
+  "b364f80f-2044-4d6d-aefa-c16c58bd7774", "dropped", "Duplicate of Pegasus XL / ST-5 (2006). Kept 9f603738..., which has the real date (2006-03-22) and designator 2006-008, confirmed with GCAT",
+  NA_character_,                          "tag excluded from exact join", "H3 / Michibiki 5 (Dec 2025) carries designator 2025-308, which belongs to a Long March 12A in GCAT"
+)
+
+launches <- launches_raw |>
+  filter(!launch_id %in% ll2_corrections$launch_id[ll2_corrections$action == "dropped"]) |>
+  mutate(
+    launch_date   = as_date(net),   # not ymd_hms: keeps midnight launches
+    is_suborbital = orbit_name %in% "Suborbital" |
+      mission_type %in% c("Suborbital", "Tourism"),
+    is_earth      = launch_body_name %in% "Earth"
+  )
+
+stopifnot(nrow(launches) == nrow(launches_raw) - 1)
+
+# ---- GCAT download ----
+# Downloaded only if the file is missing
+if (!file.exists(gcat_file)) {
+  download.file("https://planet4589.org/space/gcat/tsv/launch/launch.tsv",
+                gcat_file, mode = "wb")
+}
+
+# The header line starts with "#"; read it separately, then skip comment lines
+first_lines <- readLines(gcat_file, n = 5)
+gcat_header <- first_lines[1] |> str_remove("^#") |> str_split_1("\t")
+n_skip      <- sum(str_starts(first_lines, "#"))
+
+gcat <- read_tsv(gcat_file, col_names = gcat_header, skip = n_skip,
+                 col_types = cols(.default = "c"), quote = "")
+
+# ---- GCAT clean ----
+gcat_clean <- gcat |>
+  mutate(
+    gcat_date    = ymd(str_extract(Launch_Date, "^\\d{4} \\w{3} +\\d{1,2}")),
+    # LaunchCode: 1st letter = type of flight (O orbital, S suborbital, D deep space...)
+    #             2nd letter = outcome (S success, F failure)
+    # Inferred from the data and GCAT's success page; to verify in lcols.html
+    gcat_outcome = case_when(
+      str_sub(LaunchCode, 2, 2) == "S" ~ "success",
+      str_sub(LaunchCode, 2, 2) == "F" ~ "failure"
+    ),
+    gcat_is_failure_tag = str_detect(Launch_Tag, "-F")
+  ) |>
+  select(Launch_Tag, gcat_date, LV_Type, LaunchCode, gcat_outcome,
+         FailCode, gcat_service = Group, gcat_is_failure_tag)
+
+# ---- Join step 1: exact designator ----
+match_step1 <- launches |>
+  filter(!is.na(launch_designator)) |>
+  # LL2 error: the H3 / Michibiki 5 failure carries 2025-308,
+  # which in GCAT is a Long March 12A launch (see ll2_corrections)
+  filter(!(launch_designator == "2025-308" &
+             str_detect(rocket_name_reported, "H3"))) |>
+  inner_join(gcat_clean, by = c("launch_designator" = "Launch_Tag")) |>
+  select(launch_id, Launch_Tag = launch_designator)
+
+# ---- Join step 2: same UTC day, single candidate ----
+unmatched <- launches |> anti_join(match_step1, by = "launch_id")
+
+candidates <- unmatched |>
+  inner_join(gcat_clean |> filter(!Launch_Tag %in% match_step1$Launch_Tag),
+             by = c("launch_date" = "gcat_date"),
+             relationship = "many-to-many") |>
+  add_count(launch_id, name = "n_candidates")
+
+# Wrong rocket despite a single candidate that day:
+# MOMO v0 -> Hwasong-11Ga, Starship Prototype -> Topol'-E
+wrong_matches <- c("2019-M02", "2019-S35")
+
+match_step2 <- candidates |>
+  filter(n_candidates == 1, !Launch_Tag %in% wrong_matches) |>
+  select(launch_id, Launch_Tag)
+
+# ---- Manual candidates (exploration, already done) ----
+# Used once to build match_manual below: orbital launches still unmatched,
+# crossed with GCAT launches within 3 days. Not needed for the output.
+run_manual_review <- FALSE
+
+if (run_manual_review) {
+  to_check <- launches |>
+    filter(!is_suborbital) |>
+    anti_join(bind_rows(match_step1, match_step2), by = "launch_id")
+
+  manual_candidates <- to_check |>
+    select(launch_id, launch_date, launch_name, rocket_name_reported, outcome) |>
+    cross_join(
+      gcat_clean |>
+        filter(!Launch_Tag %in% c(match_step1$Launch_Tag, match_step2$Launch_Tag)) |>
+        select(Launch_Tag, gcat_date, LV_Type, LaunchCode)
+    ) |>
+    filter(abs(as.numeric(gcat_date - launch_date)) <= 3) |>
+    arrange(launch_date, gcat_date)
+
+  write_csv(manual_candidates, here(out_dir, "gcat_manual_candidates.csv"))
+}
+
+# ---- Join step 3: manual matches ----
+# Reviewed by hand from gcat_manual_candidates.csv.
+# Rule: same rocket (LL2 name vs GCAT LV_Type), same or nearby date, same outcome.
+match_manual <- tribble(
+  ~launch_id,                             ~Launch_Tag, ~match_note,
+  "5195b5e3-2e8f-46d2-91d2-1d187faa2419", "2000-F02",  "Zenit-3SL, ICO F1 failure",
+  "5c5da2d3-7e9e-4dc1-a4d7-a524531d40e6", "2000-F03",  "Tsiklon-3 failure",
+  "9ddcb285-f111-4f90-8e76-d7a703c40848", "2001-U01",  "Taurus 2110 = Minotaur-C 2110, OrbView-4",
+  "5ec966fd-6feb-4f07-894c-17c8ccb852ab", "2002-F02",  "Soyuz-U-PVB, Foton-M1",
+  "05cc2e97-f0d5-45a4-bfd6-f60ae8fe4729", "2002-F03",  "Ariane 5 ECA maiden flight",
+  "b79acbdb-9ef2-4783-ab17-8874811a979b", "2005-F04",  "Kaituozhe-1 = KT-1",
+  "eed27674-7719-42f3-9c00-65cd0ee96afd", "2005-F01",  "Molniya-M = Molniya 8K78M (same day as Volna)",
+  "f49d890e-09a1-4627-91fd-ac4884a5bd51", "2005-F02",  "Volna, Cosmos-1 (same day as Molniya)",
+  "9a50023f-07fe-45ac-9ac6-7fb6b5ea970d", "2007-F02",  "Falcon 1 DemoSat",
+  "3f3c6a26-33e9-4bfc-8606-a7f3bce71246", "2010-F03",  "Proton-M/DM-3, Glonass-M",
+  "abeb23a1-ee77-433a-abd5-7da5e338f9d6", "2011-F04",  "Soyuz-2-1B, Meridian 5",
+  "d8f30f66-6e15-4f27-ac52-c5d532b9addd", "2012-F02",  "Safir, May 2012",
+  "04073b47-8f05-404c-9435-6762138b99ca", "2012-F03",  "Safir, Sep 2012",
+  "2e6be816-fd8a-44e3-8ace-b78658db9ba2", "2013-F02",  "Proton-M/DM-3, Uragan-M",
+  "f802155a-6816-4ed5-9c1c-a4ebc43df820", "2016-F01",  "Long March 4C = Chang Zheng 4C, Gaofen 10",
+  "decf3c30-a1af-46dd-a016-559af24e259b", "2017-F01",  "SS-520-4 = SS-520",
+  "c1d2ea04-0884-4cff-82f6-a7a408e6b5ab", "2017-S112", "Simorgh; GCAT classes it as a suborbital test (TF)",
+  "f7dce879-b3ff-40dd-aa23-0c1162ab203d", "2017-F05",  "Soyuz-2-1B, Meteor-M 2-1",
+  "62267793-5458-4202-aefa-cea4cf12e113", "2018-F01",  "Soyuz-FG, Soyuz MS-10 crew abort",
+  "4a35280f-2665-4d3a-89cc-8d520c72edc0", "2018-F02",  "Zhuque-1",
+  "9e4da066-b31e-490d-9ade-fe52cf0bd114", "2019-F01",  "Simorgh, Payam",
+  "8e87b56f-70e3-4874-a09f-a0586d11280a", "2019-F03",  "OS-M1",
+  "38ed8ff1-0335-4e68-9dd4-925c76ad01ed", "2020-F07",  "Astra Rocket 3.1 (same day as Kuaizhou)",
+  "6f3ece0b-7a3c-4e75-94cb-5a0e6bc71b71", "2020-F08",  "Kuaizhou-1A (same day as Astra)",
+  "d9486816-bb61-4b16-bcfa-0d1e9ba40696", "2020-U01",  "Vega, SEOSAT-Ingenio",
+  "397c50c5-8a2b-4ca5-807d-8911c14b7126", "2021-F06",  "GSLV Mk II, EOS-03",
+  "1f79ce8e-dabc-4287-bb59-2a40f567c4e4", "2021-F09",  "Nuri first flight",
+  "25d652f7-7e20-42d5-967e-b8e01305746c", "2023-F04",  "Terran 1",
+  "bc6530e6-f53e-4621-8336-3838403737d9", "2025-F07",  "Zhuque-2E",
+  "a81fcb21-ed57-47ef-ab57-33ddd9c6ffcd", "2025-F09",  "HANBIT-Nano (same day as Long March 12A)",
+  "c7ae20f6-347c-4039-a933-0ed9b28ad4b9", "2025-308",  "Long March 12A; LL2 had this tag on the H3 row by mistake"
+  # GCAT lists it as 2016-E01 (code OE, not counted as a launch attempt).
+  # "3622669f-6e06-467a-86f3-47b56b1114c1", "2016-E01", "Falcon 9 Amos-6 pad explosion"
+)
+
+# Checks: each manual launch and tag used once; every tag exists in GCAT
+stopifnot(
+  !anyDuplicated(match_manual$launch_id),
+  !anyDuplicated(match_manual$Launch_Tag),
+  all(match_manual$Launch_Tag %in% gcat_clean$Launch_Tag)
+)
+
+# ---- Final join ----
+gcat_lookup <- bind_rows(
+  match_step1,
+  match_step2,
+  match_manual |> select(launch_id, Launch_Tag)
+)
+
+launches_gcat <- launches |>
+  left_join(gcat_lookup, by = "launch_id") |>
+  left_join(gcat_clean,  by = "Launch_Tag")
+
+# Checks: all LL2 rows kept, one row per launch, each GCAT tag used once
+stopifnot(
+  nrow(launches_gcat) == nrow(launches),
+  !anyDuplicated(launches_gcat$launch_id),
+  !anyDuplicated(na.omit(launches_gcat$Launch_Tag))
+)
+
+# ---- Summary (printed when the script is sourced) ----
+message("Matches: step 1 = ", nrow(match_step1),
+        ", step 2 = ", nrow(match_step2),
+        ", manual = ", nrow(match_manual),
+        ", total = ", nrow(gcat_lookup))
+
+# Match rate, orbital vs suborbital
+print(launches_gcat |>
+        summarise(n = n(), matched = mean(!is.na(Launch_Tag)), .by = is_suborbital))
+
+# Outcome agreement, LL2 vs GCAT
+print(launches_gcat |> count(outcome, gcat_outcome))
+
+# Sector vs GCAT service code (first part of the code; a different definition)
+print(launches_gcat |>
+        mutate(gcat_service_type = str_extract(gcat_service, "^[A-Z]+")) |>
+        count(sector, gcat_service_type))
+
+# ---- Export ----
+write_csv(launches_gcat,   out_joined)
+write_csv(gcat_lookup,     out_lookup)
+write_csv(ll2_corrections, out_fixes)
+
+message("Saved: ", out_joined)
+```
+
+
+### The file we used
+
+The last script saved the combined records as `master_launches_2000_2025_gcat.csv`. Everyone on the team used that file so we were comparing the same launches. A normal render uses this saved version. The full rebuild option runs the scripts above in order.
+
+I also checked the original file against a rebuild using our saved LL2 responses and a new GCAT download. The same 2,959 launches were there. Only 17 service labels changed. I used LL2 to group providers, so those changes didn't affect my results.
+
+```{r}
+#| label: rebuild-data
+#| code-summary: "Run the seven shared files in a separate folder"
+rebuild_launches <- function() {
+  if (!requireNamespace("tidyverse", quietly = TRUE)) {
+    install.packages("tidyverse", repos = "https://cloud.r-project.org")
+  }
+  # Keep the page cache between runs without changing the team's scripts.
+  folder <- file.path("data", "project", "rebuild")
+  dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+  previous <- setwd(folder)
+  on.exit(setwd(previous))
+  dir.create("R", showWarnings = FALSE)
+  dir.create("scripts", showWarnings = FALSE)
+
+  # Use the exact code displayed above, including the reviewed GCAT matches.
+  files <- c("R/ll2_api.R", "R/flatten.R", "R/classify.R", "R/master_table.R",
+             "scripts/01_pull_data.R", "scripts/02_build_master_tables.R",
+             "scripts/03_join_gcat.R")
+  for (file in files) {
+    label <- tools::file_path_sans_ext(basename(file))
+    code <- knitr::knit_code$get(label)
+    stopifnot(length(code) > 0)
+    writeLines(enc2utf8(code), file, useBytes = TRUE)
+  }
+
+  # Each script starts in a fresh session so its paths refer to this build.
+  for (step in files[5:7]) {
+    log <- paste0(basename(step), ".log")
+    status <- system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", step),
+                      stdout = log, stderr = log)
+    if (status != 0) stop("Rebuild stopped. See ", file.path(folder, log))
+  }
+  normalizePath("data/processed/combined_launch_tables/master_launches_2000_2025_gcat.csv",
+                mustWork = TRUE)
+}
+```
+
 
 ```{r}
 #| label: load-launches
-#| code-summary: "Load packages and the shared launch records"
-packages <- c("here", "readr", "dplyr", "tidyr", "ggplot2", "survival", "knitr")
+#| code-summary: "Get the team data and check the file"
+packages <- c("readr", "dplyr", "tidyr", "ggplot2", "survival", "gt", "jsonlite")
 missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
-suppressPackageStartupMessages(library(dplyr))
+library(dplyr)
 library(ggplot2)
 
-# The earlier local snapshot and the team download use different names.
-master_name <- "master_launches_2000_2025_gcat.csv"
-team_dir <- here::here("data", "processed", "combined_launch_tables")
-paths <- c(file.path(team_dir, master_name), here::here("data", "project", master_name),
-           file.path(team_dir, "master_launches_gcat_2000_2025.csv"))
-input <- paths[file.exists(paths)][1]
-if (is.na(input)) stop("Place the shared GCAT-joined CSV in data/project/ or data/processed/combined_launch_tables/.")
-
+# The two copies have different names but should contain the same records.
+get_launch_file <- function() {
+  filename <- "master_launches_2000_2025_gcat.csv"
+  folder <- file.path("..", "..", "data", "processed", "combined_launch_tables")
+  paths <- file.path("data", "project", filename)
+  if (file.exists("../../launch-reliability.Rproj")) {
+    paths <- c(paths, file.path(folder, filename),
+               file.path(folder, "master_launches_gcat_2000_2025.csv"))
+  }
+  path <- paths[file.exists(paths)][1]
+  if (is.na(path)) {
+    base <- "https://raw.githubusercontent.com/nd-10036/STA9750-launch-reliability-data/main/"
+    path <- tempfile(fileext = ".csv")
+    download.file(paste0(base, filename), path, mode = "wb", quiet = TRUE)
+  }
+  if (tools::md5sum(path) != "3fc4ec829d52620009862d0ec3915458") {
+    stop("The team file has changed. Check the new snapshot before comparing results.")
+  }
+  path
+}
+input <- if (params$rebuild) rebuild_launches() else get_launch_file()
 raw <- readr::read_csv(input, na = c("", "NA"), col_types = readr::cols(
   .default = readr::col_guess(), launch_id = "c", provider_id = "c", rocket_config_id = "c",
   net = "T", analysis_eligible = "l", config_is_placeholder = "l", FailCode = "c"))
+# Check whether a newer catalog changed any fields used below.
+if (params$rebuild) {
+  saved <- readr::read_csv(get_launch_file(), col_types = readr::cols(.default = "c"))
+  rebuilt <- readr::read_csv(input, col_types = readr::cols(.default = "c"))
+  stopifnot(setequal(saved$launch_id, rebuilt$launch_id))
+  rebuilt <- rebuilt[match(saved$launch_id, rebuilt$launch_id), ]
+  changed <- names(saved)[!vapply(names(saved), function(field) {
+    identical(saved[[field]], rebuilt[[field]])
+  }, logical(1))]
+  print(changed)
+  print(sum(saved$gcat_service != rebuilt$gcat_service, na.rm = TRUE))
+  used <- c("provider_id", "sector", "analysis_eligible", "rocket_config_id",
+            "config_is_placeholder", "net", "outcome", "gcat_outcome", "FailCode",
+            "is_suborbital")
+  if (any(changed %in% used)) stop("Check changed analysis fields before reporting results.")
+}
+# Keep the original sector so we can check the team's Shuttle adjustment.
 cutoff <- as.Date("2025-12-31")
 flights <- raw |>
-  mutate(day = as.Date(net, tz = "UTC"),
-         sector = if_else(provider_id %in% "191", "Government", tools::toTitleCase(sector))) |>
+  mutate(day = as.Date(net, tz = "UTC"), original_sector = sector,
+         sector = if_else(provider_id == "191", "Government", tools::toTitleCase(sector))) |>
   filter(analysis_eligible, sector %in% c("Commercial", "Government"),
          between(day, as.Date("2000-01-01"), cutoff)) |>
   arrange(provider_id, net)
 
-# Each launch needs a unique ID and a known order within its provider.
-stopifnot(!anyNA(raw$launch_id), !anyDuplicated(raw$launch_id), !anyNA(flights$provider_id),
+# A tie would make it hard to know which flight came first.
+stopifnot(nrow(readr::problems(raw)) == 0, !anyNA(raw$launch_id),
+          !anyDuplicated(raw$launch_id), !anyNA(flights$provider_id),
           !anyDuplicated(flights[c("provider_id", "net")]),
-          !anyDuplicated(distinct(flights, provider_id, sector)$provider_id))
-
+          !anyDuplicated(distinct(flights, provider_id, sector)$provider_id),
+          all(flights$outcome %in% c("success", "partial_failure", "failure")))
 navy <- "#112747"
 orange <- "#E17B39"
 cream <- "#f7f4ec"
@@ -74,11 +1098,67 @@ theme_set(theme_minimal(base_size = 13) + theme(
   strip.text = element_text(face = "bold", colour = navy), panel.spacing.x = grid::unit(1.7, "lines"),
   legend.position = "none", plot.title.position = "plot"))
 percent <- \(x) sprintf("%.1f%%", 100 * x)
+
+report_table <- function(data, title) {
+  gt::gt(data) |>
+    gt::tab_header(title = title) |>
+    gt::cols_align(align = "left", columns = 1) |>
+    gt::cols_align(align = "right", columns = -1) |>
+    gt::opt_row_striping() |>
+    gt::tab_options(table.width = gt::pct(100), table.font.size = gt::px(15),
+                    heading.align = "left", column_labels.background.color = navy,
+                    table.background.color = cream, table.font.color = navy)
+}
 ```
+
+I excluded the `r nrow(raw) - nrow(flights)` launches where we couldn't classify the provider. I kept first flights, tests and flights that stayed below orbit. I counted the `r sum(flights$provider_id == "191")` United Space Alliance flights as government launches because they were part of the Shuttle program.
+
+```{r}
+#| label: baseline
+#| code-summary: "Check launch totals against the team baseline"
+baseline <- flights |>
+  summarise(Launches = n(), Successes = sum(outcome == "success"),
+            Partial = sum(outcome == "partial_failure"),
+            Complete = sum(outcome == "failure"), .by = sector) |>
+  arrange(sector)
+stopifnot(all(baseline$Launches == c(1557, 1326)), all(baseline$Complete == 68))
+baseline |>
+  mutate(Rate = percent(Successes / Launches)) |>
+  rename(Provider = sector, "Partial failures" = Partial, "Complete failures" = Complete,
+         "Success rate" = Rate) |>
+  report_table("How the 2,883 launches ended")
+```
+
+Both groups had 68 complete failures. Commercial providers flew more often overall, so those 68 failures made up a smaller share of their launches. That distinction matters here. The group with the higher success rate across all flights could still have a longer wait after a failure.
+
+### Did the two sources agree?
+
+```{r}
+#| label: check-catalogs
+#| code-summary: "Compare outcomes and check where GCAT has gaps"
+coverage <- flights |>
+  summarise(Flights = n(), Missing = sum(is.na(gcat_outcome)),
+            Disagreements = sum(outcome != "partial_failure" &
+                                  outcome != gcat_outcome, na.rm = TRUE),
+            .by = is_suborbital) |>
+  mutate(Flight = if_else(is_suborbital, "Suborbital", "Other")) |>
+  select(Flight, Flights, "No GCAT outcome" = Missing, "Opposite outcomes" = Disagreements)
+report_table(coverage, "Where the catalogs differ on success or failure")
+```
+
+For eight flights, one catalog said success and the other said failure. I kept LL2 as the team's common definition. I left partial failures out of the disagreement count because GCAT's two labels here don't have a separate option for them. A missing entry also doesn't tell me whether a launch failed.
+
+What stood out was where the missing outcomes were. Of the 27 flights without a GCAT outcome, 25 stayed below orbit. Dropping every flight without a match would mostly remove one kind of launch. I kept those records and checked later whether the answer changed when I left out cases that started below orbit.
+
+## How I counted a recovery
+
+I counted consecutive failures as one case. If the first two launches failed and the third succeeded, I counted two attempts after the first failure. A partial failure counts as an attempt, but only a full success stops the clock.
+
+I followed each case twice. First, I looked for the provider's next success using any rocket. Then I looked for that provider's next success using the same rocket configuration. By "same design" I mean the same configuration ID in LL2. Two rockets can share that ID even if engineers changed parts between flights.
 
 ```{r}
 #| label: find-recovery
-#| code-summary: "Follow each failure to the next successful launch"
+#| code-summary: "Find the first failure and follow both timelines"
 # Runs start over after each full success. Several failures in one run count once.
 flights <- flights |>
   group_by(provider_id) |>
@@ -96,7 +1176,7 @@ first_failures <- function(outcomes) {
 # If the timeline ends first, count only the days and attempts we could observe.
 next_success <- function(timeline) {
   timeline |>
-    mutate(flight = row_number(),
+    mutate(flight = row_number(), next_day = lead(day),
            success_id = if_else(outcome == "success", launch_id, NA_character_),
            success_day = if_else(outcome == "success", day, as.Date(NA)),
            success_flight = if_else(outcome == "success", flight, NA_integer_)) |>
@@ -105,7 +1185,7 @@ next_success <- function(timeline) {
            days_to_success = as.integer(coalesce(success_day, cutoff) - day),
            attempts_to_success = coalesce(success_flight, n()) - flight) |>
     ungroup() |>
-    select(launch_id, success_id, recovered, days_to_success, attempts_to_success)
+    select(launch_id, next_day, success_id, recovered, days_to_success, attempts_to_success)
 }
 
 any_rocket <- flights |> group_by(provider_id) |> next_success()
@@ -118,38 +1198,70 @@ tracks <- bind_rows("Any rocket" = any_rocket, "Same design" = same_design, .id 
 recovery <- first_failures("failure") |> inner_join(tracks, by = "launch_id")
 provider_recovery <- recovery |> filter(track == "Any rocket")
 one_year <- function(data) {
-  data |> filter(day <= cutoff - 365) |> mutate(within_year = recovered & days_to_success <= 365)
+  data |>
+    filter(day <= cutoff - 365) |>
+    mutate(tried = !is.na(next_day) & next_day - day <= 365,
+           within_year = recovered & days_to_success <= 365)
 }
 year_data <- one_year(recovery)
 rates <- year_data |>
   summarise(starts = n(), wins = sum(within_year), rate = mean(within_year), .by = c(track, sector)) |>
   arrange(track, sector)
+stopifnot(!anyDuplicated(provider_recovery$launch_id),
+          all(recovery$days_to_success >= 0),
+          all(recovery$attempts_to_success[recovery$recovered] >= 1),
+          all(table(recovery$launch_id) == 2))
 ```
 
-## Did the provider succeed again within a year?
+```{r}
+#| label: processing-summary
+#| code-summary: "Check the counts at each step"
+# The first two counts come from the team's original download and study file.
+counts <- c(7402, 2960, nrow(raw), nrow(flights), sum(flights$outcome == "failure"),
+            nrow(provider_recovery), sum(year_data$track == "Any rocket"))
+if (params$rebuild) {
+  processed <- dirname(dirname(input))
+  api <- readr::read_csv(file.path(processed, "source_tables", "download_summary.csv"),
+                         show_col_types = FALSE)
+  counts[1] <- api$records[api$endpoint == "launches/previous/"]
+  counts[2] <- nrow(readr::read_csv(file.path(dirname(input), "master_launches_2000_2025.csv"),
+                                   show_col_types = FALSE))
+}
+stopifnot(counts[2] - counts[3] == 1)
+tibble(Step = c("LL2 launches through 2025", "Launches from 2000 to 2025",
+                "After removing the duplicate", "Known provider sector",
+                "Complete failures", "Separate failure cases", "Cases with a full year"),
+       Count = counts) |>
+  report_table("From launch records to recovery cases") |>
+  gt::fmt_integer(columns = Count)
+```
 
-After a rocket failed, I looked for the next successful launch by the same provider, meaning the organization that launched it. Within a year, government providers succeeded again in **`r rates$wins[2]` of `r rates$starts[2]` cases (`r percent(rates$rate[2])`)**. Commercial providers succeeded again in **`r rates$wins[1]` of `r rates$starts[1]` (`r percent(rates$rate[1])`)**.
+The 136 complete failures became `r nrow(provider_recovery)` cases. Each had a recorded design, so I could compare the same starting failures under both rules. If the provider succeeds with another design and the original one fails again later, two cases can share a future same-design success. That's one reason I kept each provider's cases together when I measured uncertainty.
 
-I counted a run of failures as one case. Say a provider had two failed launches and then a successful third launch. I’d start the clock at the first failure and stop it at the successful launch. A partial failure counts as a try. The main comparison starts with complete failures.
+## Did they succeed within a year?
+
+I only compared failures I could follow for 365 days. That left out `r nrow(provider_recovery) - sum(rates$starts[1:2])` cases that started in 2025. If I kept the ones that succeeded quickly and dropped the ones still waiting, I'd make the recovery rate look higher than it was.
 
 ```{r}
 #| label: fig-year
-#| fig-cap: "Read each bar as a count. The first number counts cases with a success within a year. The second counts all cases we could follow that long. One provider can appear more than once."
+#| fig-cap: "Bar length shows the percentage. The first number counts cases with a success within a year. The second counts all cases we could follow that long. One provider can appear more than once."
 #| fig-alt: "Commercial and government bars compare recovery within a year using any rocket and using the same design."
-panel_names <- c("Any rocket" = "Provider succeeds with any rocket",
-                 "Same design" = "Provider succeeds with the design that failed")
+panel_names <- c("Any rocket" = "Any rocket",
+                 "Same design" = "Same design")
 ggplot(rates, aes(rate, sector, fill = sector)) +
   geom_col(width = .52) +
   geom_text(aes(label = sprintf("%s  (%d/%d)", percent(rate), wins, starts)),
-            hjust = 1.07, colour = "white", fontface = "bold", size = 3.8) +
+            hjust = -.07, colour = navy, fontface = "bold", size = 3.4) +
   facet_wrap(vars(track), labeller = as_labeller(panel_names)) + scale_fill_manual(values = sector_colors) +
   scale_x_continuous(limits = c(0, 1), breaks = c(0, .5, 1), labels = c("0%", "50%", "100%"),
-                     expand = expansion(mult = c(.025, .045))) +
+                     expand = expansion(mult = c(.025, .23))) +
   scale_y_discrete(limits = c("Government", "Commercial")) +
-  labs(title = "After a complete failure, how often did the provider succeed within a year?",
+  labs(title = "Success within one year of a failure",
        subtitle = "2000 to 2025. Only failures with 365 days of follow-up",
        x = "Percentage of failure episodes followed by a full success within 365 days", y = NULL)
 ```
+
+Government providers succeeded within a year in `r rates$wins[2]` of `r rates$starts[2]` cases (`r percent(rates$rate[2])`). Commercial providers did so in `r rates$wins[1]` of `r rates$starts[1]` (`r percent(rates$rate[1])`). When I required the same design, each group had 22 successes. Commercial providers had fewer starting cases, so their percentage was higher.
 
 ```{r}
 #| label: compare-the-two-panels
@@ -160,9 +1272,121 @@ gov <- year_data |> filter(sector == "Government") |>
   filter(!is.na(`Same design`))
 gov_success <- sum(gov$`Any rocket`)
 gov_same <- sum(gov$`Same design`)
+
+# Split cases without a win into no further launch and unsuccessful attempts.
+return_status <- year_data |>
+  filter(track == "Any rocket") |>
+  summarise("No launch" = sum(!tried), "Tried without success" = sum(tried & !within_year),
+            "Succeeded" = sum(within_year), .by = sector) |>
+  arrange(sector) |> rename(Provider = sector)
+report_table(return_status, "What happened in the first 365 days?")
 ```
 
-**Why look at the rocket design too?** Take the government launches. In `r gov_success` of `r nrow(gov)` cases with a known design, the provider succeeded within a year. In `r gov_same` of those cases, the design that failed also flew successfully within that year. In the other `r gov_success - gov_same`, the provider got back to success using a different design. Those cases count in the left panel only.
+Of the `r gov_success` government cases with a success, `r gov_success - gov_same` had a success only on a different design. That explains why the answer changes so much for someone waiting on a specific rocket. The organization was back in business, but the rocket that person needed might still be on the ground.
+
+In 23 of the 32 cases without a success, the provider didn't launch again within the year. That made me wonder if providers that flew more often before a failure also tended to get back to a successful launch sooner.
+
+### Did they fly in the year before the failure?
+
+I couldn't see what providers had scheduled, but I could check how recently they'd flown. I split the cases based on whether that provider had launched anything in the previous 365 days. I left out failures in 2000 because my records start that year. Otherwise, I'd be assuming nobody flew in 1999.
+
+```{r}
+#| label: recent-flights
+#| code-summary: "Compare providers with a similar recent flight history"
+history <- flights |>
+  group_by(provider_id) |>
+  mutate(previous = lag(day)) |>
+  ungroup() |>
+  select(launch_id, previous)
+
+activity <- year_data |>
+  filter(track == "Any rocket", day >= as.Date("2001-01-01")) |>
+  left_join(history, by = "launch_id") |>
+  mutate(recent = if_else(!is.na(previous) & day - previous <= 365, "Yes", "No")) |>
+  summarise(cases = n(), wins = sum(within_year), rate = wins / cases,
+            .by = c(recent, sector))
+
+activity |>
+  mutate(result = sprintf("%d/%d (%s)", wins, cases, percent(rate))) |>
+  select("Flew in prior year" = recent, sector, result) |>
+  tidyr::pivot_wider(names_from = sector, values_from = result) |>
+  arrange(desc(`Flew in prior year`)) |>
+  report_table("Success within a year of the failure, using any rocket")
+
+# Give both sectors the same mix of active and inactive cases.
+mix <- activity |> summarise(weight = sum(cases), .by = recent)
+adjusted <- activity |>
+  left_join(mix, by = "recent") |>
+  summarise(rate = weighted.mean(rate, weight), .by = sector)
+adjusted_gap <- with(adjusted, rate[sector == "Government"] - rate[sector == "Commercial"])
+raw_gap <- activity |>
+  summarise(rate = sum(wins) / sum(cases), .by = sector) |>
+  arrange(sector)
+```
+
+Among commercial providers, 24 out of 32 cases with a recent launch ended in success within a year. Without a recent launch, it was just 4 out of 15. Government providers showed the same pattern. They also had a larger share of cases with a recent flight, which gave them a head start in the overall comparison.
+
+To see how much that mattered, I gave both groups the same mix. Of the 102 cases I could compare, 76 had a recent flight. I used that same fraction for each sector and gave the rest of the weight to cases without a recent flight. The government lead went from `r round(100 * diff(raw_gap$rate), 1)` to `r round(100 * adjusted_gap, 1)` points for these cases. Recent activity explains part of the gap on paper. It still groups someone who launched once with someone who launched every month, so I'd treat this as a rough comparison.
+
+## How long was the wait?
+
+```{r}
+#| label: typical-recovery
+#| code-summary: "Estimate typical days and attempts, including unfinished cases"
+# Kaplan–Meier keeps unfinished cases in the calculation up to the last observation.
+recovery_median <- function(time, recovered) {
+  fit <- survival::survfit(survival::Surv(time, recovered) ~ 1)
+  # Use the first observed time when at least half have recovered.
+  fit$time[which(fit$surv <= .5)[1]]
+}
+typical <- recovery |>
+  summarise(days = recovery_median(days_to_success, recovered),
+            attempts = recovery_median(attempts_to_success, recovered),
+            starts = n(), unfinished = sum(!recovered), .by = c(track, sector)) |>
+  arrange(track, sector)
+```
+
+For the wait in days, I could use all 115 cases. In 13, the provider hadn't succeeded again by December 31, 2025. Say I watched a provider for 200 days without seeing a success. I know it took at least that long, even though I don't know how it ended. That partial information is what statisticians call *right censoring*.
+
+I used the Kaplan-Meier method to keep those days in the calculation. Each time a provider succeeds, I update the estimated share still waiting using the cases I can still follow. When observation ends, that case leaves the calculation going forward. The median is the first point where at least half have reached a success.
+
+```{r}
+#| label: fig-days
+#| fig-alt: "Horizontal bars compare estimated median days to the next success. Both panels use the same scale."
+#| fig-cap: "Each bar shows the estimated number of days it took for half the cases in that group to reach a successful launch."
+ggplot(typical, aes(days, sector, fill = sector)) +
+  geom_col(width = .52) +
+  geom_text(aes(label = paste(days, "days")), hjust = -.12, size = 3.8, colour = navy) +
+  facet_wrap(vars(track), labeller = as_labeller(panel_names)) + scale_fill_manual(values = sector_colors) +
+  scale_y_discrete(limits = c("Government", "Commercial")) +
+  scale_x_continuous(expand = expansion(mult = c(0, .36))) +
+  labs(title = "Median wait for the next success",
+       subtitle = "2000 to 2025. Includes episodes still awaiting success at the end of 2025",
+       x = "Estimated median days from the first complete failure to a full success", y = NULL)
+```
+
+With any rocket, the estimated median was `r typical$days[2]` days for government providers and `r typical$days[1]` for commercial providers. With the same design, it was `r typical$days[4]` days for government and `r typical$days[3]` for commercial. That's about two years versus just over one year. I wouldn't call these repair times. The records don't separate time spent fixing a problem from time spent waiting for the next scheduled mission.
+
+The longest completed wait was `r format(max(provider_recovery$days_to_success[provider_recovery$recovered]), big.mark = ",")` days. I checked that the successful flight came later and belonged to the same provider. A long break can be real, so I kept it. The median gives me a useful middle value without letting one unusually long wait pull up an average.
+
+### How many tries did it take?
+
+```{r}
+#| label: attempts
+#| code-summary: "Count attempts after the first failure"
+typical |>
+  select(Rocket = track, Provider = sector, Cases = starts,
+         "No success by cutoff" = unfinished, "Median tries" = attempts) |>
+  report_table("Attempts until the next full success")
+```
+
+The median was one try in every row. A successful flight next week and a successful flight next year both count as one try if there's no launch in between. That's why the number of tries alone misses so much of the story. I counted only attempts that fit the rule in each row.
+
+The same-design results need extra care. We still had 35 cases without a recorded success for that design. If some rockets were retired for good, treating them like rockets that could still return makes recovery look more likely than it really was.
+
+## How sure am I about the gap?
+
+A provider can have several failures over the years. Those cases share people, equipment and launch schedules. Counting each one as a completely independent example could give me too much confidence. I started by calculating the gap in percentage points and allowing related cases to stay together.
 
 ```{r}
 #| label: test-the-gap
@@ -184,93 +1408,143 @@ se <- sqrt(sum(by_sector$variance))
 # A Welch-style t approximation allows the two sectors to have different variability.
 df <- sum(by_sector$variance)^2 / sum(by_sector$variance^2 / (by_sector$providers - 1))
 interval <- 100 * (gap + c(-1, 1) * qt(0.975, df) * se)
-p_value <- 2 * pt(-abs(gap / se), df)
 ```
 
-**Can I say government providers generally recover faster?** They came out ahead by `r round(100 * gap, 1)` percentage points when I counted any rocket. The 95% confidence interval for that lead ran from `r sprintf("%+.1f", interval[1])` to `r sprintf("%+.1f", interval[2])` points. A negative number here would put commercial providers ahead. `r if (interval[1] <= 0 && interval[2] >= 0) "Since the range crosses zero, I can’t confidently say either sector has the edge overall." else "The range excludes zero, which is evidence of a difference between sectors."`
+For any rocket, the government lead was `r round(100 * gap, 1)` percentage points. The approximate 95% confidence interval went from `r sprintf("%.1f", interval[1])` to `r sprintf("%+.1f", interval[2])` points. The low end favors commercial providers and the high end favors government providers. With only `r min(by_sector$providers)` government and `r max(by_sector$providers)` commercial providers in this comparison, I wouldn't call a clear winner.
 
-I tested whether the two groups had the same chance of a successful launch within a year (two-sided p = `r sprintf("%.3f", p_value)`). Some providers show up several times. I accounted for that by keeping each provider’s launches together when calculating uncertainty. The smaller group had `r min(by_sector$providers)` providers, so I’d treat the interval as an estimate.
+### Would a different mix of providers change the answer?
 
-## How long was the wait?
+I ran a second check called a bootstrap. I randomly picked 17 government and 27 commercial providers, allowing the same provider to come up more than once. Each time I picked a provider, I kept all its cases under both rocket rules. I repeated this 5,000 times.
 
 ```{r}
-#| label: typical-recovery
-#| code-summary: "Estimate typical days and attempts, including unfinished cases"
-# Kaplan–Meier keeps unfinished cases in the calculation up to the last observation.
-recovery_median <- function(time, recovered) {
-  fit <- survival::survfit(survival::Surv(time, recovered) ~ 1)
-  # Use the first observed time when at least half have recovered.
-  fit$time[which(fit$surv <= .5)[1]]
+#| label: provider-bootstrap
+#| code-summary: "Resample whole providers under both rules"
+# Each row contains the two results for one provider.
+paired <- year_data |>
+  select(sector, provider_id, launch_id, track, within_year) |>
+  tidyr::pivot_wider(names_from = track, values_from = within_year) |>
+  summarise(cases = n(), any_win = sum(`Any rocket`), same_win = sum(`Same design`),
+            .by = c(sector, provider_id))
+
+draw_rates <- function(group) {
+  draw <- group[sample.int(nrow(group), replace = TRUE), ]
+  c(sum(draw$any_win), sum(draw$same_win)) / sum(draw$cases)
 }
-typical <- recovery |>
-  summarise(days = recovery_median(days_to_success, recovered),
-            attempts = recovery_median(attempts_to_success, recovered),
-            starts = n(), unfinished = sum(!recovered), .by = c(track, sector)) |>
-  arrange(track, sector)
+
+set.seed(9750)
+groups <- split(paired, paired$sector)
+draws <- replicate(5000, 100 * (draw_rates(groups$Government) -
+                                  draw_rates(groups$Commercial)))
+limits <- t(apply(draws, 1, quantile, probs = c(.025, .975)))
+stopifnot(all(is.finite(draws)), all(paired$same_win <= paired$any_win))
+observed <- 100 * (rates$rate[c(2, 4)] - rates$rate[c(1, 3)])
+tibble(Rocket = c("Any rocket", "Same design"), Gap = observed,
+       Lower = limits[, 1], Upper = limits[, 2]) |>
+  report_table("Government minus commercial, in percentage points") |>
+  gt::fmt_number(columns = 2:4, decimals = 1) |>
+  gt::tab_source_note("Lower and upper mark the middle 95% of the bootstrap results.")
 ```
 
-How long did it take for half the cases to reach a success? For government providers, I estimated **`r typical$days[2]` days with any rocket** and **`r typical$days[4]` days with the design that failed**. For commercial providers, it was **`r typical$days[1]` days** and **`r typical$days[3]` days**, respectively. That’s time on the calendar. The launch records don’t tell me how much of it went to repairs or waiting for the next mission.
+With any rocket, the bootstrap range ran from `r round(limits[1, 1], 1)` to `r round(limits[1, 2], 1)` points. With the same design, it ran from `r round(limits[2, 1], 1)` to `r round(limits[2, 2], 1)`. Both ranges included zero. Even though the lead switched sides in our records, the data leave room for either group to come out ahead. This check shows how much the result depends on which providers we saw. It can't tell us what would happen if a government program became a commercial company.
+
+## Try the comparison yourself
+
+Pick a time limit and a rocket rule. The chart updates both the number of successes and the number of cases I could follow for that long. Try switching from 365 to 730 days. More time gives providers a chance to catch up, but it also leaves fewer recent failures to compare. You can hold the cases fixed by checking the full two years option.
 
 ```{r}
-#| label: fig-days
-#| fig-alt: "Horizontal bars compare estimated median days to the next success. Both panels use the same scale."
-#| fig-cap: "Each bar shows the estimated number of days it took for half the cases in that group to reach a successful launch."
-ggplot(typical, aes(days, sector, fill = sector)) +
-  geom_col(width = .52) +
-  geom_text(aes(label = paste(days, "days")), hjust = -.12, size = 3.8, colour = navy) +
-  facet_wrap(vars(track), labeller = as_labeller(panel_names)) + scale_fill_manual(values = sector_colors) +
-  scale_y_discrete(limits = c("Government", "Commercial")) +
-  scale_x_continuous(expand = expansion(mult = c(0, .27))) +
-  labs(title = "How many days passed before half of failure episodes reached a success?",
-       subtitle = "2000 to 2025. Includes episodes still awaiting success at the end of 2025",
-       x = "Estimated median days from the first complete failure to a full success", y = NULL)
+#| label: explorer-data
+#| code-summary: "Prepare the cases for the interactive chart"
+explorer <- recovery |>
+  transmute(sector, track, available = as.integer(cutoff - day),
+            wait = if_else(recovered, days_to_success, NA_integer_),
+            spacex = provider_id == "121")
 ```
 
-**What if the data ends before the provider succeeds again?** A failure in December 2025 had very little time to show a recovery. For the one-year chart, I included only cases I could follow for a full year. For the wait in days, I could use all `r nrow(provider_recovery)` cases. In `r sum(!provider_recovery$recovered)`, I knew how long the provider had gone without a success by December 31, 2025, so I kept those days and left the end date open. That’s what *right censoring* means. If a provider retired the rocket for good, this approach can make its chances of recovery look too high.
-
-## How many tries did it take?
+```{=html}
+<div id="explorer">
+<div class="choices">
+<label>Rocket <select id="rule"><option>Any rocket</option><option>Same design</option></select></label>
+<label>Days <select id="horizon"><option>90</option><option>180</option><option selected>365</option><option>730</option></select></label>
+<label><input type="checkbox" id="fixed"> Require two full years</label>
+<label><input type="checkbox" id="omit"> Exclude SpaceX</label>
+</div>
+<div id="results" aria-live="polite"></div>
+</div>
+```
 
 ```{r}
-#| label: attempts-table
-typical |>
-  select("Which rocket must succeed?" = track, "Provider sector" = sector, "Failure episodes" = starts,
-         "No later success recorded by Dec. 31, 2025" = unfinished,
-         "Estimated median attempts to success" = attempts) |>
-  knitr::kable(caption = "Launch attempts from a complete failure to the same provider’s next full success, 2000–2025. Attempt one is the first launch after the failure that meets the row’s rocket rule.")
+#| label: chart-data
+#| results: asis
+#| code-summary: "Embed the data so the chart works offline"
+cat('<script id="cases" type="application/json">',
+    jsonlite::toJSON(explorer, na = "null"), '</script>\n')
 ```
 
-Both groups typically succeeded on their **next attempt**. What differed was the wait for that launch. If a provider's next flight was six months later and it succeeded, I'd count one try and six months of waiting. In the same-design rows, I count only flights of the design that failed.
+```{js}
+//| echo: false
+const cases = JSON.parse(document.getElementById("cases").textContent);
+const box = document.getElementById("explorer");
+const field = id => box.querySelector("#" + id);
 
-## Does the one-year recovery rate change if we exclude SpaceX or count partial failures?
+function updateChart() {
+  const days = Number(field("horizon").value);
+  const rule = field("rule").value;
+  const follow = field("fixed").checked ? 730 : days;
+  const omit = field("omit").checked;
+  const rows = cases.filter(d => d.track === rule && d.available >= follow &&
+    !(omit && d.spacex));
+  field("results").replaceChildren();
+  for (const sector of ["Commercial", "Government"]) {
+    const group = rows.filter(d => d.sector === sector);
+    const wins = group.filter(d => d.wait !== null && d.wait <= days).length;
+    const pct = (100 * wins / group.length).toFixed(1);
+    const row = document.createElement("p");
+    row.textContent = sector + "  |  " + wins + " of " + group.length + " (" + pct + "%)";
+    const bar = document.createElement("span");
+    bar.className = sector;
+    bar.style.width = pct + "%";
+    row.appendChild(bar);
+    field("results").appendChild(row);
+  }
+}
+box.addEventListener("change", updateChart);
+updateChart();
+```
+
+## What if I change the rules?
+
+SpaceX flies often, so I wanted to see how much it moved the commercial result. I also tried counting a partial failure as a reason to start the clock. Finally, I checked the missing GCAT pattern from earlier by excluding cases that began with a suborbital flight. I still counted any later success by that provider.
 
 ```{r}
 #| label: alternate-rules
-# Rebuild the starting cases when partial failures are allowed to start the clock.
-partial_starts <- first_failures(c("failure", "partial_failure")) |> inner_join(any_rocket, by = "launch_id")
-checks <- bind_rows("All providers; start at the first complete failure" = provider_recovery,
-                    "Exclude SpaceX; start at the first complete failure" = filter(provider_recovery, provider_id != "121"),
-                    "All providers; start at the first partial or complete failure" = partial_starts, .id = "Rule") |>
+#| code-summary: "Change one rule at a time"
+partial_starts <- first_failures(c("failure", "partial_failure")) |>
+  inner_join(any_rocket, by = "launch_id")
+checks <- bind_rows(
+  "Original" = provider_recovery,
+  "Without SpaceX" = filter(provider_recovery, provider_id != "121"),
+  "Include partial starts" = partial_starts,
+  "No suborbital starts" = filter(provider_recovery, !is_suborbital),
+  .id = "Rule") |>
   one_year() |>
-  summarise(wins = sum(within_year), starts = n(), rate = mean(within_year), .by = c(Rule, sector))
-checks |>
-  mutate(label = sprintf("%d of %d (%s)", wins, starts, percent(rate))) |>
-  select(Rule, sector, label) |>
-  tidyr::pivot_wider(names_from = sector, values_from = label) |>
-  select("Which launches and failures count?" = Rule, "Commercial providers" = Commercial,
-         "Government providers" = Government) |>
-  knitr::kable(caption = "After a failure, how often did the same provider launch successfully within 365 days? Any rocket counts. Each cell shows episodes with a success out of episodes with a full year of follow-up.")
+  summarise(wins = sum(within_year), starts = n(), rate = mean(within_year),
+            .by = c(Rule, sector))
 gaps <- checks |> select(Rule, sector, rate) |>
   tidyr::pivot_wider(names_from = sector, values_from = rate) |>
   mutate(points = 100 * (Government - Commercial))
+checks |>
+  mutate(label = sprintf("%d/%d (%s)", wins, starts, percent(rate))) |>
+  select(Rule, sector, label) |>
+  tidyr::pivot_wider(names_from = sector, values_from = label) |>
+  select(Rule, Commercial, Government) |>
+  report_table("Success within one year using any rocket")
 ```
 
-The first row is my starting point. For example, `r rates$wins[1]` of `r rates$starts[1]` means that in `r rates$wins[1]` commercial cases, the provider had a successful launch within a year. The next two rows each change one rule.
-
-With all providers included, government providers led by **`r round(gaps$points[1], 1)` percentage points**. When I took out SpaceX, the lead grew to **`r round(gaps$points[2], 1)` points**. When I kept SpaceX and allowed a partial failure to start the clock, the lead shrank to **`r round(gaps$points[3], 1)` points**.
+Without SpaceX, the lead grew from `r round(gaps$points[1], 1)` to `r round(gaps$points[2], 1)` points. Counting partial failures brought it down to `r round(gaps$points[3], 1)` points. Leaving out suborbital starts gave me `r round(gaps$points[4], 1)` points. All three checks kept government providers ahead on this measure, although the size of that lead depended on what I counted.
 
 ### Does the stage that failed matter?
 
-I also wanted to see whether the part of the rocket that failed mattered. GCAT sometimes tells us which stage was involved. I grouped codes like S2P and S2I under stage 2. The table shows how many providers’ failure episodes ended in a successful launch within a year, grouped by the stage of the original failure. [GCAT code definitions](https://planet4589.org/space/gcat/web/launch/lcols.html)
+I grouped the [GCAT failure codes](https://planet4589.org/space/gcat/web/launch/lcols.html) by stage to see if the pattern held across different failures. For example, S2P and S2I both point to stage two. I kept unclear codes in their own group so I wouldn't have to guess.
 
 ```{r}
 #| label: stage-check
@@ -284,23 +1558,21 @@ year_data |> filter(track == "Any rocket") |>
   tidyr::pivot_wider(names_from = sector, values_from = label, values_fill = "No cases") |>
   arrange(stage) |> select("Stage of first complete failure" = stage,
                            "Commercial providers" = Commercial, "Government providers" = Government) |>
-  knitr::kable(caption = "Within 365 days of a complete failure at each recorded stage, how often did the same provider succeed with any rocket? Cells show recoveries out of failure episodes with a full year of follow-up.")
+  report_table("One-year recoveries by stage of failure")
 ```
 
-I’d be careful about ranking the stages. Some rows have just a handful of cases. In a group of seven, one more recovery changes the rate by about 14 percentage points. Some failures also have no confirmed cause.
+I'd be careful about ranking the stages. In a group of seven, one more success changes the rate by about 14 percentage points. Some failures also have no confirmed cause. Splitting the data further would make it easy to mistake one provider's experience for a pattern across an entire sector.
 
-## Which launches did I count?
+## What I'd take away from this
 
-I started with `r nrow(raw)` launches in our joined LL2 and GCAT file. I kept launches that stayed below orbit, test launches, and first flights. I followed our team’s rule for the Space Shuttle: count provider 191 as government. I left launches with an unknown sector out of the comparison. For the same-design question, I needed a recorded rocket configuration. A later success can answer more than one earlier case if the provider flew other rockets in between.
+Commercial providers had a slightly higher launch success rate overall (94.8% versus 94.4%). Government providers had a shorter median wait after a failure when any rocket counted. Once I limited the comparison to the same design, commercial providers had the shorter wait.
 
-```{r}
-#| label: verify-baseline
-flights |>
-  summarise(Launches = n(), Successes = sum(outcome == "success"),
-            "Complete failures" = sum(outcome == "failure"),
-            "Partial failures" = sum(outcome == "partial_failure"), .by = sector) |>
-  arrange(sector) |> rename("Provider sector" = sector) |>
-  knitr::kable(caption = "All eligible commercial and government launches, 2000–2025, before selecting failure episodes. Each launch counts once.")
-```
+The difference matters if a mission depends on a specific rocket. Half of the government cases with a success within a year only had one on a different design. A provider could be launching again while the original design was still grounded.
 
-To reproduce the report, open the team RStudio project and render this file. The folded code under each section shows how the numbers were calculated.
+I'd want to see the original launch schedules and retirement dates next. If the next mission was already a year away, a year between launches tells me very little about how much time the failure actually cost.
+
+## Running the report
+
+Render with Quarto and R to use the [team's saved CSV](https://github.com/nd-10036/STA9750-launch-reliability-data). For offline use, install the packages first and put the file in `data/project/` beside this report.
+
+For a full rebuild, change `rebuild: false` to `rebuild: true` at the top of the file and render again. A first download can take hours. The scripts save progress under `data/project/rebuild/`. If the catalogs change, review the matches and counts before comparing new results with the original report.

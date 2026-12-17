@@ -91,7 +91,7 @@ Fill in your named slot with a short source summary, its connection to your resu
 - **Nastassjia:** [Wagenblast (2024)](https://scholar.afit.edu/etd/7899) studied the success rates of 1,873 launches (2000-2022) by time, country and sector. The author found an overall success rate of about 95%, and that new rockets (2-10 launches, U.S. only) succeeded less than 70% of the time. Our research agrees that newcomers fail more, and SQ2 sorts launches by provider type (commercial vs. government) rather than by mission type, follows the gap through 2025 and shows that newcomers explain most of the post-2018 government lead. 
 - **Kelly:** [ADD: A source on rocket experience or learning from earlier flights. How does your experience result compare? LINK.]
 - **Andrew:** [Ayala Fernández et al. (2022)](https://doi.org/10.1007/s42496-022-00118-5) found that approximately 90% of the launch failures studied were associated with propulsion, separation, or flight-control systems. Our analysis builds on this research by examining whether failures are disproportionately concentrated among individual rocket configurations and how this concentration affects sector-wide reliability.
-- **Christopher:** [ADD: A source on return to flight or recovery after launch failure. How does your recovery result compare? LINK.]
+- **Christopher:** [NASA (2023)](https://www.nasa.gov/history/35-years-ago-sts-26-returns-the-space-shuttle-to-flight/) describes the 32 months between the Challenger accident and the next shuttle flight. That example helps explain why I tracked the rocket design separately. A provider can launch a different rocket while the one that failed is still grounded.
 
 If you have not found a relevant source, mark it as still needed. Do not invent a citation or claim a source says something you have not checked.
 
@@ -129,7 +129,7 @@ Fill in your slot with a few factual notes from your completed analysis. These a
     - **Coverage gap:** only 7 of 15 country-eras had at least 5 launches in both sectors, so for most countries the gap can't be measured and the country result is limited
 - **Kelly:** [ADD: Your rocket-configuration and prior-flight definitions, how missing early history is handled, and your included launch count.]
 - **Andrew:** Launches were grouped by sector and rocket configuration ID rather than rocket family. Failure counts were compared with launch volumes to account for differences in launch frequency. The analysis includes 2,883 launches, with complete and partial failures classified as unsuccessful. Configurations with few launches were retained to accurately represent their historical contributions to launches and failures. The analysis identifies configurations with recurring failures but does not examine their underlying technical causes.
-- **Christopher:** [ADD: Provider versus same-design recovery definitions, failure-episode count, observation cutoff, and how you keep cases with no observed recovery.]
+- **Christopher:** I counted 115 cases from 2000 to 2025. Each started with a complete failure. I counted repeat failures as part of the same case until the provider had a full success. I also checked when that same rocket design succeeded again. For the one-year comparison, I only used cases I could follow for a full year.
 
 **All five:** confirm the same shared input snapshot and sector/outcome rules. Explain any SQ-specific sample differences rather than forcing the counts to match.
 
@@ -276,27 +276,21 @@ Individual report: [Rocket Configurations and Launch Reliability](https://andrew
 
 ### SQ5: Recovery after failure — Christopher Orellana
 
-::: {.callout-note title="Christopher writes here — remove before submitting" collapse="true"}
+::: {.callout-note title="Christopher's figure suggestion for the editor" collapse="true"}
 
-**Christopher: replace the paragraph placeholder below with about 130 words total.** Write one short paragraph covering these points; do not leave this numbered list in the final report.
-
-1. State your question about time and launches until the next success.
-2. Distinguish the provider's next success from the same design's next success.
-3. Give the main sector comparison, failure-episode counts, and the uncertainty you estimated.
-4. Explain how you kept cases with no recovery observed by the cutoff.
-5. End with what recovery adds to the main answer, while making clear that recovery speed and launch success are different measures.
-
-After your paragraph, replace your **Individual report** placeholder with the public HTML report URL.
-
-**Candidate figure for the editor:** [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]
-
-Finish your named notes in **What earlier research tells us**, **The data and what they can tell us**, **What the findings mean together**, and **References**.
+- **File:** [SQ5 median wait chart](analysis/sq5_christopher_recovery_after_failure/sq5_recovery_after_failure.html#fig-days) in `docs/analysis/sq5_christopher_recovery_after_failure/sq5_recovery_after_failure.html`.
+- **Caption:** Government providers had a shorter wait for their next success, but commercial providers had a shorter wait when we followed the same rocket design.
+- **Colors and units:** Orange shows commercial providers and navy shows government providers. The bars show median days to the next success.
+- **Uncertainty:** The chart shows estimates without confidence intervals.
+- **Credit:** Christopher Orellana, using Launch Library 2 and Jonathan McDowell's GCAT.
+- **Why it helps:** It shows why the answer depends on which rocket a mission needs.
+- **Alt text:** Median waits for government and commercial providers were 109 and 211 days with any rocket, and 750 and 384 days with the same design.
 
 :::
 
-[WRITE CHRISTOPHER'S 130-WORD FINDINGS PARAGRAPH HERE.]
+After a launch failed, how many tries did it take to succeed again, and how long was the wait? Both groups usually succeeded on their next try. The median wait was 109 days for government providers and 211 for commercial providers. When I followed the same rocket design, that flipped to 750 days for government and 384 for commercial. In 13 of 115 cases, the provider hadn't succeeded again by December 31, 2025. I kept the days we could observe. Within a year, government providers succeeded in 44 of 57 cases (77.2%) and commercial providers in 30 of 49 (61.2%). The 95% confidence interval for that gap ran from -7.4 to +39.3 percentage points, so either group could be ahead. Recovery time answers a separate question from how likely a launch is to fail.
 
-Individual report: [ADD CHRISTOPHER'S PUBLISHED REPORT LINK]
+Individual report: [Recovery after a launch failure](analysis/sq5_christopher_recovery_after_failure/sq5_recovery_after_failure.html)
 
 <!-- FIGURE SLOT 1: Use one of the most useful individual figures here, or move
 it directly below the subsection it supports. Avoid five unrelated plots just
@@ -317,7 +311,7 @@ Each person adds a short evidence note in their slot. Include the result, units,
 - **Nastassjia:** The gap moved from +6.3 percentage points (2010-17, commercial ahead) to −2.3 pts (2018-25, government ahead) (2,882 launches). No single country explains the flip. Removing newcomers' first 5 launches shrinks the gap from −2.3 to −0.8 points. For the post-2018 government lead, newcomers explain about 65%. The shrink holds in 99.6% of resampled datasets. SQ1 found a near-tie of 0.18 pts between sectors for similar missions across all 25 years. The 25-year average hides the swing that SQ2 shows through eras. Newcomers' early launches explain most of it.
 - **Kelly:** [ADD: Whether experience helps explain the sector gap and whether the experience patterns fit Nastassjia's time patterns. Identify a compatible prior-experience measure if the team uses a joint analysis.]
 - **Andrew:** Removing the five configurations with the most failures in each sector narrows the overall reliability gap by approximately 60% with SpaceX included and 24% without SpaceX. These findings complement SQ1's comparison of similar missions and SQ3's examination of rocket experience by demonstrating that sector-wide reliability also depends on the mix of configurations operated by each sector. Although configuration mix helps explain historical differences in reliability, these results do not establish a causal relationship between rocket design and launch outcomes.
-- **Christopher:** [ADD: What recovery adds after a failure occurs, whether the provider and same-design comparisons tell the same story, and how incomplete follow-up limits the conclusion. Do not add recovery days to success rates.]
+- **Christopher:** In 22 of the 44 cases where a government provider succeeded again within a year, only a different rocket design succeeded that year. If your mission needs the original design, you could still be waiting. For recent failures, we may need more time to see if that design flies again.
 
 **Team decision:** [ADD: Which additional combined analysis will be used, who will complete/check it, and where its technical details will be published.]
 
@@ -377,6 +371,8 @@ and describe uncertainty and the population covered.](images/REPLACE_combined_fi
 
 - **Andrew:** Compare rocket configurations with similar levels of operational experience and similar mission types to determine whether failures remain concentrated among a small number of configurations after accounting for these differences.
 
+- **Christopher:** Check launch schedules and retirement dates to see which rockets were waiting for their next mission and which had stopped flying for good.
+
 :::
 
 <!-- Target: 150 words. -->
@@ -393,7 +389,7 @@ Paste full citations for the sources you actually used, including the study's au
 - **Nastassjia:** Wagenblast, B. N. (2024). *Statistical reliability estimation of space launch vehicles* [Master's thesis, Air Force Institute of Technology]. https://scholar.afit.edu/etd/7899
 - **Kelly:** [ADD YOUR VERIFIED REFERENCES.]
 - **Andrew:** Ayala Fernández, L., Wiedemann, C., & Braun, V. (2022). Analysis of Space Launch Vehicle Failures and Post-Mission Disposal Statistics. *Aerotecnica Missili & Spazio, 101*, 243–256. https://doi.org/10.1007/s42496-022-00118-5
-- **Christopher:** [ADD YOUR VERIFIED REFERENCES.]
+- **Christopher:** Uri, J. (2023, September 27). [35 years ago: STS-26 returns the space shuttle to flight](https://www.nasa.gov/history/35-years-ago-sts-26-returns-the-space-shuttle-to-flight/). NASA.
 
 **Editor:** also include the shared Launch Library 2 and GCAT data references with appropriate credit. Check that every source cited in the report appears here and each listed reference is used.
 

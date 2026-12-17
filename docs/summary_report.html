@@ -2353,11 +2353,11 @@ a { color: #ac490a; }
 <div class="callout-body-container callout-body">
 <p>Fill in your named slot with a short source summary, its connection to your result, and a verified link. Put the full reference under <strong>References</strong>. Coordinate sources so these notes do not repeat the same study. The editor turns them into <strong>one 250-word section</strong>, including the gap the team addresses.</p>
 <ul>
-<li><strong>Nevena:</strong> [ADD: A source on mission differences, launch success, or failure severity. What did it find, and does your comparable-mission result support or differ from it? LINK.]</li>
-<li><strong>Nastassjia:</strong> [ADD: A source on changes in launch reliability over time, across countries, or with new providers. How does your pattern compare? LINK.]</li>
+<li><strong>Nevena:</strong> <a href="https://ntrs.nasa.gov/api/citations/20170009844/downloads/20170009844.pdf">Go et al. (2017)</a> studied 795 U.S. orbital launches from 1980-2015 at NASA Ames and found that propulsion problems caused 46% of failed flights. Our results agree: engine and propulsion problems caused about half of failures in both sectors (55% government, 48% commercial). Their study only covers U.S. launches and doesn’t split by sector, so SQ1 adds a commercial vs. government comparison for similar orbits, worldwide through 2025.</li>
+<li><strong>Nastassjia:</strong> <a href="https://scholar.afit.edu/etd/7899">Wagenblast (2024)</a> studied the success rates of 1,873 launches (2000-2022) by time, country and sector. The author found an overall success rate of about 95%, and that new rockets (2-10 launches, U.S. only) succeeded less than 70% of the time. Our research agrees that newcomers fail more, and SQ2 sorts launches by provider type (commercial vs. government) rather than by mission type, follows the gap through 2025 and shows that newcomers explain most of the post-2018 government lead.</li>
 <li><strong>Kelly:</strong> [ADD: A source on rocket experience or learning from earlier flights. How does your experience result compare? LINK.]</li>
-<li><strong>Andrew:</strong> [ADD: A source on design reliability or recurring failure problems. How does your concentration result compare? LINK.]</li>
-<li><strong>Christopher:</strong> [ADD: A source on return to flight or recovery after launch failure. How does your recovery result compare? LINK.]</li>
+<li><strong>Andrew:</strong> <a href="https://doi.org/10.1007/s42496-022-00118-5">Ayala Fernández et al. (2022)</a> found that approximately 90% of the launch failures studied were associated with propulsion, separation, or flight-control systems. Our analysis builds on this research by examining whether failures are disproportionately concentrated among individual rocket configurations and how this concentration affects sector-wide reliability.</li>
+<li><strong>Christopher:</strong> <a href="https://www.nasa.gov/history/35-years-ago-sts-26-returns-the-space-shuttle-to-flight/">NASA (2023)</a> describes the 32 months between the Challenger accident and the next shuttle flight. That example helps explain why I tracked the rocket design separately. A provider can launch a different rocket while the one that failed is still grounded.</li>
 </ul>
 <p>If you have not found a relevant source, mark it as still needed. Do not invent a citation or claim a source says something you have not checked.</p>
 </div>
@@ -2387,11 +2387,26 @@ Keep a matching entry in References below.
 <div class="callout-body-container callout-body">
 <p>Fill in your slot with a few factual notes from your completed analysis. These are inputs to <strong>one 250-word data section</strong>, not five methods sections. The editor confirms the common snapshot and keeps the most important details and limitations.</p>
 <ul>
-<li><strong>Nevena:</strong> [ADD: Which mission categories you compared, how you treated partial failures and severity, your included launch count, and any exclusions.]</li>
-<li><strong>Nastassjia:</strong> [ADD: Your time periods, country and new-provider definitions, coverage gaps, and whether all periods use the same shared data.]</li>
+<li><strong>Nevena:</strong>
+<ul>
+<li><strong>Similar missions:</strong> launches grouped by target orbit into 6 groups: low Earth (incl. polar), sun-synchronous, geostationary (GTO/GEO), medium/high Earth, beyond Earth, suborbital. Mission type (communications, Earth science, etc.) used as a second check, only where both sectors have at least 20 launches</li>
+<li><strong>Orbit matching:</strong> both sectors weighted to the same orbit mix, so the gap compares like with like</li>
+<li><strong>Partial failures:</strong> kept in the denominator as their own outcome, not counted as successes</li>
+<li><strong>Severity:</strong> GCAT launch score (0 = total loss, 1 = full success) and GCAT failure codes for which stage failed and why</li>
+<li><strong>Data:</strong> 2,883 launches (1,557 commercial, 1,326 government), team rules applied (unknown sector dropped, United Space Alliance counted as government), repeated without SpaceX</li>
+<li><strong>Limitation:</strong> orbit groups are broad and some launches have no orbit listed, so “similar” is only approximate</li>
+</ul></li>
+<li><strong>Nastassjia:</strong>
+<ul>
+<li><strong>Time periods:</strong> 3 eras: 2000-09, 2010-17, 2018-25</li>
+<li><strong>Country:</strong> the provider’s country. Each sector in a country-era needs at least 5 launches, otherwise it’s marked n/a</li>
+<li><strong>New providers:</strong> established = providers with a first launch in 2000-2002, already flying when the study starts (plus 10 successor companies that took over an older provider’s rockets, treated as established); new = 33 providers that started later. Test: remove each newcomer’s first 5 launches</li>
+<li><strong>Data:</strong> 2,882 launches, same shared snapshot for all periods</li>
+<li><strong>Coverage gap:</strong> only 7 of 15 country-eras had at least 5 launches in both sectors, so for most countries the gap can’t be measured and the country result is limited</li>
+</ul></li>
 <li><strong>Kelly:</strong> [ADD: Your rocket-configuration and prior-flight definitions, how missing early history is handled, and your included launch count.]</li>
-<li><strong>Andrew:</strong> [ADD: Your design grouping, how you account for the number of flights, how recurring problems were identified, and missing failure-description limits.]</li>
-<li><strong>Christopher:</strong> [ADD: Provider versus same-design recovery definitions, failure-episode count, observation cutoff, and how you keep cases with no observed recovery.]</li>
+<li><strong>Andrew:</strong> Launches were grouped by sector and rocket configuration ID rather than rocket family. Failure counts were compared with launch volumes to account for differences in launch frequency. The analysis includes 2,883 launches, with complete and partial failures classified as unsuccessful. Configurations with few launches were retained to accurately represent their historical contributions to launches and failures. The analysis identifies configurations with recurring failures but does not examine their underlying technical causes.</li>
+<li><strong>Christopher:</strong> I counted 115 cases from 2000 to 2025. Each started with a complete failure. I counted repeat failures as part of the same case until the provider had a full success. I also checked when that same rocket design succeeded again. For the one-year comparison, I only used cases I could follow for a full year.</li>
 </ul>
 <p><strong>All five:</strong> confirm the same shared input snapshot and sector/outcome rules. Explain any SQ-specific sample differences rather than forcing the counts to match.</p>
 </div>
@@ -2440,13 +2455,22 @@ Do not link to a local file, a private repository, or a Quarto preview session.
 <li>End with one limitation and what this tells us about the main sector comparison.</li>
 </ol>
 <p>After your paragraph, replace your <strong>Individual report</strong> placeholder with the public HTML report URL.</p>
-<p><strong>Candidate figure for the editor:</strong> [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]</p>
+<p><strong>Candidate figure for the editor:</strong></p>
+<ul>
+<li><strong>File (in the team repo):</strong> images/sq1_success_by_orbit.png</li>
+<li><strong>Caption:</strong> Launch success rate by target orbit for commercial and government providers, 2000-2025.</li>
+<li><strong>Colors and units:</strong> Orange = commercial, navy = government. Dots are success rates in percent; lines are 95% confidence intervals; n = number of launches in each group.</li>
+<li><strong>Uncertainty:</strong> Wilson 95% intervals. The intervals overlap in every orbit group.</li>
+<li><strong>Credit:</strong> Data from Launch Library 2 (The Space Devs) and GCAT (Jonathan McDowell, CC-BY); figure by Nevena Kolarevic.</li>
+<li><strong>Why it helps:</strong> Shows that when we compare the same kind of launch, neither sector is clearly more reliable.</li>
+<li><strong>Alt text:</strong> Dot plot of success rates for six orbit groups. For most orbits the commercial and government dots sit close together between about 92% and 100%, with overlapping interval lines. Commercial suborbital launches are lower, at about 78%.</li>
+</ul>
 <p>Finish your named notes in <strong>What earlier research tells us</strong>, <strong>The data and what they can tell us</strong>, <strong>What the findings mean together</strong>, and <strong>References</strong>.</p>
 </div>
 </div>
 </div>
-<p>[WRITE NEVENA’S 130-WORD FINDINGS PARAGRAPH HERE.]</p>
-<p>Individual report: [ADD NEVENA’S PUBLISHED REPORT LINK]</p>
+<p>Commercial and government providers don’t fly the same mix of missions, so a simple comparison could be unfair. We asked how the two sectors compare on success, partial-failure and complete-failure rates for similar launches. Using 2,883 launches, we grouped them into six orbit groups and gave both sectors the same orbit mix. Commercial providers succeeded 94.8% of the time (1,557 launches) and government providers 94.4% (1,326), a raw gap of 0.38 percentage points. After matching orbits, the gap dropped to 0.18 points (95% CI -1.41 to +1.84), so the sectors are basically tied. Failures were rare in both: partial failures were 0.8% vs. 0.5%, and engine problems caused about half of failures in each sector. One limitation is that the orbit groups are broad. Without SpaceX, government comes out about 2 points ahead, so the commercial result leans on one provider.</p>
+<p>Individual report: <a href="https://nevenakolarevic-creator.github.io/STA9750-2026-FALL/individual_report.html">Do Commercial and Government Rockets Do Better on Similar Missions?</a></p>
 </section>
 <section id="sq2-changes-over-time-and-place-nastassjia-durand" class="level3">
 <h3 class="anchored" data-anchor-id="sq2-changes-over-time-and-place-nastassjia-durand">SQ2: Changes over time and place — Nastassjia Durand</h3>
@@ -2471,13 +2495,22 @@ Do not link to a local file, a private repository, or a Quarto preview session.
 <li>End with one coverage or small-group limitation and its effect on the main answer.</li>
 </ol>
 <p>After your paragraph, replace your <strong>Individual report</strong> placeholder with the public HTML report URL.</p>
-<p><strong>Candidate figure for the editor:</strong> [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]</p>
+<p><strong>Candidate figure for the editor:</strong></p>
+<ul>
+<li><strong>File (in the team repo):</strong> images/sq2_slide_3_arrows.png</li>
+<li><strong>Caption:</strong> Removing new providers’ first 5 launches shrinks the post-2018 government lead from −2.3 to −0.8 percentage points, so newcomers explain about 65% of it.</li>
+<li><strong>Colors and units:</strong> Gap = commercial minus government success rate, in percentage points; right of 0 = commercial ahead, left of 0 = government ahead. Grey dot = all launches; teal dot = without each new provider’s first 5 launches; the line shows the change.</li>
+<li><strong>Uncertainty:</strong> The shrink holds in 99.6% of 1,000 bootstrap resamples and in all 5 robustness checks.</li>
+<li><strong>Credit:</strong> Data from Launch Library 2 (The Space Devs) and GCAT (Jonathan McDowell, CC-BY); figure by Nastassjia Durand.</li>
+<li><strong>Why it helps:</strong> Shows that the recent sector gap comes mostly from newcomers’ early launches, not from being commercial or government.</li>
+<li><strong>Alt text:</strong> Dot chart of the commercial-minus-government gap for three eras. Grey dots show all launches (−0.2, +6.3, −2.3 points); teal dots show the gap without newcomers’ first launches (+0.5, +5.9, −0.8). The biggest move toward zero is in 2018-2025.</li>
+</ul>
 <p>Finish your named notes in <strong>What earlier research tells us</strong>, <strong>The data and what they can tell us</strong>, <strong>What the findings mean together</strong>, and <strong>References</strong>.</p>
 </div>
 </div>
 </div>
-<p>[WRITE NASTASSJIA’S 130-WORD FINDINGS PARAGRAPH HERE.]</p>
-<p>Individual report: [ADD NASTASSJIA’S PUBLISHED REPORT LINK]</p>
+<p>A 25-year average hides change, yet when choosing a provider today, what matters is the current gap. We asked how the commercial-government reliability gap changed since 2000, and whether it’s linked to countries or new providers. Using 2,882 launches, we compared three eras. The gap was even in the first era (2000-2009), favored commercial in the second (2010-2017) with +6.3 percentage points, and then government in the last era (2018-2025) with −2.3 points (government was ahead in 98% of resampled datasets). No single country explains this flip. Newcomers fail more early on (only 48% of first launches succeed, vs. 96% for established providers). Removing the first 5 launches of each newcomer reduces the gap from −2.3 to −0.8 points. Newcomers thus explain about 65% of the post-2018 government lead. One limitation: out of 15 country-eras, only 7 can be compared. China’s recent commercial launches are 90% newcomers, so country and newcomer effects overlap, weakening the country result.</p>
+<p>Individual report: <a href="https://nd-10036.github.io/STA9750-2026-FALL/individual_report.html" class="uri">https://nd-10036.github.io/STA9750-2026-FALL/individual_report.html</a></p>
 </section>
 <section id="sq3-rocket-experience-kelly-kim" class="level3">
 <h3 class="anchored" data-anchor-id="sq3-rocket-experience-kelly-kim">SQ3: Rocket experience — Kelly Kim</h3>
@@ -2525,52 +2558,52 @@ Do not link to a local file, a private repository, or a Quarto preview session.
 <div id="callout-9" class="callout-9-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
 <p><strong>Andrew: replace the paragraph placeholder below with about 130 words total.</strong> Write one short paragraph covering these points; do not leave this numbered list in the final report.</p>
-<ol type="1">
-<li>State your question about which designs or recurring problems account for failures.</li>
-<li>Explain how you allow for designs having different numbers of flights.</li>
-<li>Give the main numerical result, including the relevant launch or failure counts and uncertainty or sensitivity to small groups.</li>
-<li>Explain whether a few designs drive the sector-wide pattern.</li>
-<li>End with one limitation of the failure records and its effect on the main answer.</li>
-</ol>
 <p>After your paragraph, replace your <strong>Individual report</strong> placeholder with the public HTML report URL.</p>
-<p><strong>Candidate figure for the editor:</strong> [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]</p>
+<p><strong>Candidate figure for the editor:</strong></p>
+<ul>
+<li><strong>File:</strong> images/fig-adjusted-reliability-1.png</li>
+<li><strong>Caption:</strong> Sector failure rates before and after excluding the five configurations with the most failures.</li>
+<li><strong>Colors and units:</strong> Orange represents commercial providers and navy represents government providers. Failure rates are expressed as percentages of launches.</li>
+<li><strong>Uncertainty:</strong> Adjusted failure rates are descriptive rather than causal estimates.</li>
+<li><strong>Credit:</strong> Launch Library 2 and Jonathan McDowell’s GCAT; figure by Andrew Wilber.</li>
+<li><strong>Why it helps:</strong> Demonstrates how excluding a small number of configurations narrows the reliability gap with and without SpaceX.</li>
+<li><strong>Alt text:</strong> Bar charts showing the narrowing of the reliability gap between commercial and government providers after excluding the five configurations with the most failures.</li>
+</ul>
 <p>Finish your named notes in <strong>What earlier research tells us</strong>, <strong>The data and what they can tell us</strong>, <strong>What the findings mean together</strong>, and <strong>References</strong>.</p>
 </div>
 </div>
 </div>
-<p>[WRITE ANDREW’S 130-WORD FINDINGS PARAGRAPH HERE.]</p>
-<p>Individual report: [ADD ANDREW’S PUBLISHED REPORT LINK]</p>
+<p>Are launch failures concentrated among a small number of rocket configurations, and does this concentration help explain differences in sector reliability? To account for differences in launch frequency, the five configurations with the most failures were compared with their share of total launches. These configurations accounted for 21 of 81 commercial failures (25.9%) on 6.6% of launches and 20 of 74 government failures (27.0%) on 4.8% of launches. Excluding them narrowed the reliability gap from 0.38 to 0.15 percentage points with SpaceX and from 1.46 to 1.11 percentage points without SpaceX. However, neither original gap was statistically significant, and results varied depending on the number of configurations excluded. Differences in mission type and configuration maturity may also contribute to failure concentration, rather than rocket design alone.</p>
+<p>Individual report: <a href="https://andrewwilber.github.io/STA9750-2026-FALL/individual_report.html">Rocket Configurations and Launch Reliability</a></p>
 </section>
 <section id="sq5-recovery-after-failure-christopher-orellana" class="level3">
 <h3 class="anchored" data-anchor-id="sq5-recovery-after-failure-christopher-orellana">SQ5: Recovery after failure — Christopher Orellana</h3>
-<div class="callout callout-style-default callout-note callout-titled" title="Christopher writes here — remove before submitting">
+<div class="callout callout-style-default callout-note callout-titled" title="Christopher&#39;s figure suggestion for the editor">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-10-contents" aria-controls="callout-10" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Christopher writes here — remove before submitting
+<span class="screen-reader-only">Note</span>Christopher’s figure suggestion for the editor
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
 <div id="callout-10" class="callout-10-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p><strong>Christopher: replace the paragraph placeholder below with about 130 words total.</strong> Write one short paragraph covering these points; do not leave this numbered list in the final report.</p>
-<ol type="1">
-<li>State your question about time and launches until the next success.</li>
-<li>Distinguish the provider’s next success from the same design’s next success.</li>
-<li>Give the main sector comparison, failure-episode counts, and the uncertainty you estimated.</li>
-<li>Explain how you kept cases with no recovery observed by the cutoff.</li>
-<li>End with what recovery adds to the main answer, while making clear that recovery speed and launch success are different measures.</li>
-</ol>
-<p>After your paragraph, replace your <strong>Individual report</strong> placeholder with the public HTML report URL.</p>
-<p><strong>Candidate figure for the editor:</strong> [ADD: The file path to one existing figure, your suggested caption, what the colors/units/uncertainty mean, and why it helps answer the main question. Include credit and a short alt-text description. This is a candidate, not a requirement to publish five figures.]</p>
-<p>Finish your named notes in <strong>What earlier research tells us</strong>, <strong>The data and what they can tell us</strong>, <strong>What the findings mean together</strong>, and <strong>References</strong>.</p>
+<ul>
+<li><strong>File:</strong> <a href="analysis/sq5_christopher_recovery_after_failure/sq5_recovery_after_failure.html#fig-days">SQ5 median wait chart</a> in <code>docs/analysis/sq5_christopher_recovery_after_failure/sq5_recovery_after_failure.html</code>.</li>
+<li><strong>Caption:</strong> Government providers had a shorter wait for their next success, but commercial providers had a shorter wait when we followed the same rocket design.</li>
+<li><strong>Colors and units:</strong> Orange shows commercial providers and navy shows government providers. The bars show median days to the next success.</li>
+<li><strong>Uncertainty:</strong> The chart shows estimates without confidence intervals.</li>
+<li><strong>Credit:</strong> Christopher Orellana, using Launch Library 2 and Jonathan McDowell’s GCAT.</li>
+<li><strong>Why it helps:</strong> It shows why the answer depends on which rocket a mission needs.</li>
+<li><strong>Alt text:</strong> Median waits for government and commercial providers were 109 and 211 days with any rocket, and 750 and 384 days with the same design.</li>
+</ul>
 </div>
 </div>
 </div>
-<p>[WRITE CHRISTOPHER’S 130-WORD FINDINGS PARAGRAPH HERE.]</p>
-<p>Individual report: [ADD CHRISTOPHER’S PUBLISHED REPORT LINK]</p>
+<p>After a launch failed, how many tries did it take to succeed again, and how long was the wait? Both groups usually succeeded on their next try. The median wait was 109 days for government providers and 211 for commercial providers. When I followed the same rocket design, that flipped to 750 days for government and 384 for commercial. In 13 of 115 cases, the provider hadn’t succeeded again by December 31, 2025. I kept the days we could observe. Within a year, government providers succeeded in 44 of 57 cases (77.2%) and commercial providers in 30 of 49 (61.2%). The 95% confidence interval for that gap ran from -7.4 to +39.3 percentage points, so either group could be ahead. Recovery time answers a separate question from how likely a launch is to fail.</p>
+<p>Individual report: <a href="analysis/sq5_christopher_recovery_after_failure/sq5_recovery_after_failure.html">Recovery after a launch failure</a></p>
 <!-- FIGURE SLOT 1: Use one of the most useful individual figures here, or move
 it directly below the subsection it supports. Avoid five unrelated plots just
 to give each teammate a figure. Use the same sector colors in all figures:
@@ -2597,11 +2630,11 @@ identifies the sample and uncertainty, and credits the data/figure author.](imag
 <div class="callout-body-container callout-body">
 <p>Each person adds a short evidence note in their slot. Include the result, units, sample, uncertainty, and the specific connection to another SQ. These notes feed <strong>one 400-word combined answer</strong>; they are not extra final paragraphs.</p>
 <ul>
-<li><strong>Nevena:</strong> [ADD: The sector gap for comparable missions. Explain whether it differs from the raw gap and which mission differences the combined comparison should account for.]</li>
-<li><strong>Nastassjia:</strong> [ADD: Whether the sector gap changes across years/countries or new-provider groups. Identify the comparison that could explain or qualify Nevena’s overall result.]</li>
+<li><strong>Nevena:</strong> For similar orbits, the gap is +0.18 percentage points (95% CI -1.41 to +1.84, permutation p = 0.85, 2,883 launches), close to the raw gap of +0.38, so orbit mix explains little of the overall difference. The sectors do differ by orbit: commercial does better on geostationary launches (98.3% vs. 94.8%) and government on sun-synchronous ones (95.2% vs. 92.3%). Without SpaceX, government is about 2 points ahead after matching orbits. SQ1’s 25-year near-tie fits with SQ2, which shows the gap swinging between eras, and with SQ4, where a few configurations account for many failures. The combined analysis should keep orbit type in mind, since each sector’s strengths depend on where it launches.</li>
+<li><strong>Nastassjia:</strong> The gap moved from +6.3 percentage points (2010-17, commercial ahead) to −2.3 pts (2018-25, government ahead) (2,882 launches). No single country explains the flip. Removing newcomers’ first 5 launches shrinks the gap from −2.3 to −0.8 points. For the post-2018 government lead, newcomers explain about 65%. The shrink holds in 99.6% of resampled datasets. SQ1 found a near-tie of 0.18 pts between sectors for similar missions across all 25 years. The 25-year average hides the swing that SQ2 shows through eras. Newcomers’ early launches explain most of it.</li>
 <li><strong>Kelly:</strong> [ADD: Whether experience helps explain the sector gap and whether the experience patterns fit Nastassjia’s time patterns. Identify a compatible prior-experience measure if the team uses a joint analysis.]</li>
-<li><strong>Andrew:</strong> [ADD: How much the overall pattern depends on a few designs or providers. Explain how that changes the interpretation of Nevena’s and Kelly’s results, including the without-SpaceX comparison if examined.]</li>
-<li><strong>Christopher:</strong> [ADD: What recovery adds after a failure occurs, whether the provider and same-design comparisons tell the same story, and how incomplete follow-up limits the conclusion. Do not add recovery days to success rates.]</li>
+<li><strong>Andrew:</strong> Removing the five configurations with the most failures in each sector narrows the overall reliability gap by approximately 60% with SpaceX included and 24% without SpaceX. These findings complement SQ1’s comparison of similar missions and SQ3’s examination of rocket experience by demonstrating that sector-wide reliability also depends on the mix of configurations operated by each sector. Although configuration mix helps explain historical differences in reliability, these results do not establish a causal relationship between rocket design and launch outcomes.</li>
+<li><strong>Christopher:</strong> In 22 of the 44 cases where a government provider succeeded again within a year, only a different rocket design succeeded that year. If your mission needs the original design, you could still be waiting. For recent failures, we may need more time to see if that design flies again.</li>
 </ul>
 <p><strong>Team decision:</strong> [ADD: Which additional combined analysis will be used, who will complete/check it, and where its technical details will be published.]</p>
 <p><strong>Combined-analysis owner:</strong> [ADD: The verified joint result, uncertainty, sample used, and result without SpaceX. Mark this as pending until the analysis is actually completed.]</p>
@@ -2658,6 +2691,11 @@ and describe uncertainty and the population covered.](images/REPLACE_combined_fi
 <div id="callout-12" class="callout-12-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
 <p><strong>Each teammate:</strong> identify one follow-up that addresses the limitation in your SQ paragraph. <strong>Editor:</strong> select the one or two most useful follow-ups and write them here in <strong>150 words total</strong>. Explain what new evidence would be needed. The team checks that the recommendations follow from the actual findings.</p>
+<ul>
+<li><p><strong>Nastassjia:</strong> re-test the country comparison with only established providers to separate the country effect from the newcomer effect, which requires more launches per country (e.g. more years of data), since only 7 of 15 country-eras can be compared today.</p></li>
+<li><p><strong>Andrew:</strong> Compare rocket configurations with similar levels of operational experience and similar mission types to determine whether failures remain concentrated among a small number of configurations after accounting for these differences.</p></li>
+<li><p><strong>Christopher:</strong> Check launch schedules and retirement dates to see which rockets were waiting for their next mission and which had stopped flying for good.</p></li>
+</ul>
 </div>
 </div>
 </div>
@@ -2680,11 +2718,11 @@ and describe uncertainty and the population covered.](images/REPLACE_combined_fi
 <div class="callout-body-container callout-body">
 <p>Paste full citations for the sources you actually used, including the study’s author/organization, title, year, and working URL. These slots are collection notes; the editor combines them into one consistent reference list and removes duplicates.</p>
 <ul>
-<li><strong>Nevena:</strong> [ADD YOUR VERIFIED REFERENCES.]</li>
-<li><strong>Nastassjia:</strong> [ADD YOUR VERIFIED REFERENCES.]</li>
+<li><strong>Nevena:</strong> Go, S., Lawrence, S. L., Mathias, D. L., &amp; Powell, R. (2017). <em>Mission success of U.S. launch vehicle flights from a propulsion stage-based perspective: 1980-2015</em> (NASA/TM-2017-219497). NASA Ames Research Center. https://ntrs.nasa.gov/api/citations/20170009844/downloads/20170009844.pdf</li>
+<li><strong>Nastassjia:</strong> Wagenblast, B. N. (2024). <em>Statistical reliability estimation of space launch vehicles</em> [Master’s thesis, Air Force Institute of Technology]. https://scholar.afit.edu/etd/7899</li>
 <li><strong>Kelly:</strong> [ADD YOUR VERIFIED REFERENCES.]</li>
-<li><strong>Andrew:</strong> [ADD YOUR VERIFIED REFERENCES.]</li>
-<li><strong>Christopher:</strong> [ADD YOUR VERIFIED REFERENCES.]</li>
+<li><strong>Andrew:</strong> Ayala Fernández, L., Wiedemann, C., &amp; Braun, V. (2022). Analysis of Space Launch Vehicle Failures and Post-Mission Disposal Statistics. <em>Aerotecnica Missili &amp; Spazio, 101</em>, 243–256. https://doi.org/10.1007/s42496-022-00118-5</li>
+<li><strong>Christopher:</strong> Uri, J. (2023, September 27). <a href="https://www.nasa.gov/history/35-years-ago-sts-26-returns-the-space-shuttle-to-flight/">35 years ago: STS-26 returns the space shuttle to flight</a>. NASA.</li>
 </ul>
 <p><strong>Editor:</strong> also include the shared Launch Library 2 and GCAT data references with appropriate credit. Check that every source cited in the report appears here and each listed reference is used.</p>
 </div>

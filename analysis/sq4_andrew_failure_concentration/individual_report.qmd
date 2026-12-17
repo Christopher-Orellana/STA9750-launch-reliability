@@ -1,0 +1,1172 @@
+---
+title: "Rocket Configurations and Launch Reliability, 2000–2025"
+subtitle: "STA 9750 · Individual Technical Report · Team Rocket (SQ4)"
+author: "Andrew Wilber"
+date: last-modified
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    code-summary: "Show R code"
+    code-tools: true
+    theme: cosmo
+    number-sections: false
+execute:
+  warning: false
+  message: false
+---
+
+# Introduction
+
+Launch failures can destroy payloads, delay missions and require costly replacements. Sector-wide historical success rates can conceal differences in rocket reliability that matter when selecting a launch provider.
+
+Team Rocket's overarching research question is:
+
+> From 2000–2025, how does the reliability of launches differ between commercial and government providers, and what factors drive and help explain the difference?
+
+Rocket configuration is one possible explanation for the observed sector difference. A sector's overall reliability reflects the mix of vehicles it flies, weighted by their launch frequency. Even if commercial and government organizations had similar engineering capabilities, their aggregate outcomes could differ because they use different designs at different stages of development. Distinguishing differences in composition from differences in sector-wide reliability is therefore central to interpreting the team's results.
+
+## Specific research question (SQ4)
+
+**Are launch failures concentrated among a small number of rocket configurations, and to what extent does failure concentration explain the reliability gap between commercial and government providers?**
+
+Configurations within each sector are ranked by the number of unsuccessful launches. The analysis compares the five highest-ranking configurations’ shares of total failures and launches, then measures how sector-wide reliability changes when these configurations are excluded. The analysis is repeated without SpaceX, and the findings are further evaluated using statistical tests and alternative exclusion thresholds.
+
+Configurations are ranked by failure counts rather than failure rates because the objective is to identify which configurations contribute the most to unsuccessful launches within each sector.
+
+# Data acquisition and methods
+
+## Data sources
+
+The primary source is [Launch Library 2 (LL2)](https://ll.thespacedevs.com/), maintained by The Space Devs, which records launch providers, rocket configurations, missions and outcomes. Jonathan McDowell’s [General Catalog of Artificial Space Objects (GCAT)](https://planet4589.org/space/gcat/) independently records launch activity and rocket performance.
+
+Team Rocket compiled LL2 records for 2000–2025 and cross-checked them against GCAT by launch identifier and date, reviewing ambiguous matches against rocket and date information. Unmatched LL2 records were retained and a duplicate was removed. The team’s final integrated dataset contains 2,959 launches; GCAT matches 2,801 of 2,802 orbital and 112 of 157 suborbital launches. These match counts are from the shared team preparation process, not a new join performed here.
+
+Each observation represents a single launch rather than an individual payload or mission objective. Launches are grouped by configuration ID rather than rocket family to distinguish between designs that may have different reliability records.
+
+```{r}
+#| label: setup
+#| include: false
+
+# Install missing dependencies once; use installed packages on later renders.
+required_packages <- c("tidyverse", "here", "gt", "callr", "ggiraph",
+                       "htmltools", "jsonlite")
+missing_packages <- setdiff(required_packages, rownames(installed.packages()))
+if (length(missing_packages) > 0) {
+  install.packages(missing_packages, repos = "https://cloud.r-project.org")
+}
+
+library(tidyverse)
+library(here)
+library(gt)
+library(callr)
+
+# Shared Team Rocket styling (Rocket_shared_code.R).
+rocket_dark   <- "#071B29"
+rocket_navy   <- "#14213D"
+rocket_orange <- "#E07B39"
+rocket_accent <- "#F78A20"
+rocket_cream  <- "#F5F2E9"
+rocket_grey   <- "#7B8292"
+
+# Sector colors: orange vs navy
+sector_colors <- c(
+  commercial = rocket_orange,
+  government = rocket_navy,
+  unknown    = rocket_grey
+)
+
+# gt tables: navy title, orange column labels, orange accent borders
+rocket_theme <- function(tbl) {
+  tbl |>
+    tab_options(
+      table.background.color = "white",
+      heading.background.color = rocket_navy,
+      column_labels.background.color = rocket_orange,
+      table.border.top.color = rocket_accent,
+      table.border.top.width = px(4),
+      table.border.bottom.color = rocket_navy,
+      source_notes.font.size = px(11)
+    ) |>
+    tab_style(
+      style = cell_text(color = "white", weight = "bold"),
+      locations = list(
+        cells_title(groups = c("title", "subtitle")),
+        cells_column_labels()
+      )
+    )
+}
+
+# ggplot charts: cream background, navy text
+ggplot_theme_rocket <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.background = element_rect(fill = rocket_cream, color = NA),
+      panel.background = element_rect(fill = rocket_cream, color = NA),
+      panel.grid.minor = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.major.y = element_line(color = "#DDD8CA"),
+      text = element_text(color = rocket_dark),
+      axis.text = element_text(color = rocket_grey),
+      plot.title = element_text(face = "bold", size = 16, color = rocket_dark),
+      plot.subtitle = element_text(color = rocket_orange, face = "bold"),
+      plot.caption = element_text(color = rocket_grey, size = 8, hjust = 0),
+      plot.caption.position = "plot",
+      plot.margin = margin(10, 20, 10, 10),
+      legend.text = element_text(margin = margin(l = 5, r = 15)),
+      legend.position = "top",
+      legend.justification = "left"
+    )
+}
+```
+
+## Retrieving the launch records
+
+The shared acquisition code first checks for a cached local file, then retrieves the processed dataset from the team’s [GitHub data repository](https://github.com/nd-10036/STA9750-launch-reliability-data), and finally falls back to the team’s original API and integration scripts. Reconstructing the dataset from the original sources can be time-consuming due to API rate limits. Regardless of the acquisition method, validation checks are performed to ensure consistency with the dataset used in the final presentation.
+
+Using a common dataset allows direct comparisons with the team's other analyses. Setting `ROCKET_VERIFY_REMOTE=1` retrieves the dataset directly from GitHub without accessing or modifying the local cache. Validation checks confirm consistency with the final presentation's dimensions and key counts but do not guarantee that every individual record is identical.
+
+```{r}
+#| label: team-data-loader
+
+# Acquisition functions from Rocket_shared_code.R (Team Rocket).
+TEAM_REPO <- "https://github.com/Christopher-Orellana/STA9750-launch-reliability"
+
+#' Rebuild the team data from the LL2 API (layer 3)
+#' Only runs if the data is neither local nor in the public data repo
+#' Slow: the LL2 rate limit (15 requests/hour) makes a full pull take hours
+#' Downloads the team repo (scripts + R/ helpers) and runs, in order:
+#'   01_pull_data.R            downloads the LL2 tables (API)
+#'   02_build_master_tables.R  builds the master file
+#'   03_join_gcat.R            downloads GCAT and joins it
+#' Returns the folder where the team repo was unzipped
+run_team_pipeline <- function() {
+  zip_file <- file.path(tempdir(), "team_repo.zip")
+  download.file(paste0(TEAM_REPO, "/archive/refs/heads/main.zip"), zip_file, mode = "wb")
+  unzip(zip_file, exdir = tempdir())
+  root <- file.path(tempdir(), "STA9750-launch-reliability-main")
+
+  for (script in c("01_pull_data.R", "02_build_master_tables.R", "03_join_gcat.R")) {
+    callr::rscript(file.path(root, "scripts", script), wd = root)
+  }
+  root
+}
+
+
+# ---- 2b. Load data (chunk label: load-data) ---------------------------------
+DATA_URL  <- "https://raw.githubusercontent.com/nd-10036/STA9750-launch-reliability-data/main/"  # temporary public data repo
+local_dir <- here("data", "project")
+
+#' Load one team data file
+#' 1) local copy, 2) temporary public data repo, 3) rebuild from the API.
+#' @param file_name the CSV name, e.g. "master_launches_2000_2025_gcat.csv"
+get_launch_file <- function(file_name) {
+  local_path <- file.path(local_dir, file_name)
+  dir.create(local_dir, recursive = TRUE, showWarnings = FALSE)
+
+  # Optional remote-only verification: bypass the cache without modifying it.
+  # A failed check stops immediately rather than triggering the slow API rebuild.
+  if (identical(Sys.getenv("ROCKET_VERIFY_REMOTE"), "1")) {
+    return(read_csv(paste0(DATA_URL, file_name), show_col_types = FALSE))
+  }
+
+  # Layer 1: local copy
+  if (file.exists(local_path)) {
+    return(read_csv(local_path, show_col_types = FALSE))
+  }
+
+  # Layer 2: public data repo (saved locally for next time)
+  from_github <- tryCatch(
+    read_csv(paste0(DATA_URL, file_name), show_col_types = FALSE),
+    error = \(e) NULL
+  )
+  if (!is.null(from_github)) {
+    write_csv(from_github, local_path)
+    return(from_github)
+  }
+
+  # Layer 3: rebuild from the API, then copy the requested file here
+  message("Data repo not reachable, rebuilding from the API (slow)")
+  root  <- run_team_pipeline()
+  built <- list.files(file.path(root, "data", "processed"),
+                      pattern = paste0("^", file_name, "$"),
+                      recursive = TRUE, full.names = TRUE)
+  if (length(built) == 0) stop("File not produced by the team pipeline: ", file_name)
+  stopifnot(file.copy(built[1], local_path, overwrite = TRUE))
+  read_csv(local_path, show_col_types = FALSE)
+}
+```
+
+```{r}
+#| label: load-data
+
+LAUNCHES <- get_launch_file("master_launches_2000_2025_gcat.csv")
+```
+
+## Data preparation and quality control
+
+The following variables identify the analytical population, providers, configurations and launch outcomes.
+
+| Variable | Description |
+|---|---|
+| `launch_id` | Unique identifier for each launch |
+| `year` | Year of launch |
+| `analysis_eligible` | Team's eligibility indicator |
+| `provider_id` | Unique launch provider identifier |
+| `provider_name` | Name of launch provider |
+| `sector` | Commercial, government or unknown provider classification |
+| `rocket_config_id` | Unique rocket configuration identifier |
+| `config_name` | Rocket configuration name |
+| `outcome` | Success, failure or partial failure |
+
+Before conducting the analysis, a series of validation checks confirm that the dataset contains the expected number of rows and columns, that each launch has a unique identifier, and that all records meet the established eligibility, time period, and outcome criteria. Additional checks identify any missing values in the variables used throughout the analysis.
+
+```{r}
+#| label: validate-snapshot
+
+required_fields <- c(
+  "launch_id", "year", "analysis_eligible", "provider_id",
+  "provider_name", "sector", "rocket_config_id", "config_name",
+  "outcome"
+)
+
+stopifnot(all(required_fields %in% names(LAUNCHES)))
+
+stopifnot(
+  nrow(LAUNCHES) == 2959L,
+  ncol(LAUNCHES) == 77L,
+  !anyNA(LAUNCHES$launch_id),
+  n_distinct(LAUNCHES$launch_id) == nrow(LAUNCHES),
+  all(LAUNCHES$analysis_eligible),
+  all(LAUNCHES$year %in% 2000:2025),
+  all(LAUNCHES$sector %in% c("commercial", "government", "unknown")),
+  all(LAUNCHES$outcome %in% c("success", "failure", "partial_failure"))
+)
+
+# Inspect missingness in the variables used for SQ4.
+LAUNCHES |>
+  select(all_of(required_fields)) |>
+  summarise(across(everything(), ~ sum(is.na(.x)))) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "missing") |>
+  mutate(missing_share = missing / nrow(LAUNCHES)) |>
+  gt() |>
+  tab_header(title = "Missing values in analytical variables") |>
+  cols_label(variable = "Variable", missing = "Missing records",
+             missing_share = "Share of records") |>
+  fmt_integer(columns = missing) |>
+  fmt_percent(columns = missing_share, decimals = 2) |>
+  rocket_theme()
+```
+
+### Defining the analytical population
+
+Consistent with the team’s methodology, launches with an unknown sector classification are excluded from the analysis, and United Space Alliance (provider ID 191) is classified as a government provider due to its role in the Space Shuttle program. Sector classifications are based on the launch provider rather than the customer. Both complete and partial failures are classified as unsuccessful launches, while suborbital, test, and maiden flights are retained in the sample. SpaceX launches are identified using provider ID 121.
+
+```{r}
+#| label: clean-launches
+
+LAUNCHES_CLEAN <- LAUNCHES |>
+  filter(sector != "unknown") |>
+  mutate(
+    sector = if_else(provider_id %in% 191, "government", sector),
+    failed = outcome %in% c("failure", "partial_failure"),
+    is_spacex = provider_id %in% 121
+  )
+
+stopifnot(
+  nrow(LAUNCHES_CLEAN) == 2883L,
+  sum(LAUNCHES_CLEAN$failed) == 155L,
+  sum(LAUNCHES_CLEAN$is_spacex) == 619L,
+  !anyNA(LAUNCHES_CLEAN$rocket_config_id),
+  !anyNA(LAUNCHES_CLEAN$config_name)
+)
+
+# Reconcile the analytical population to the original snapshot.
+# Reclassification changes sector membership, not the number of records.
+tibble(
+  step = c("Integrated launch records", "Exclude unknown sector",
+           "Final analytical sample"),
+  launches = c(nrow(LAUNCHES),
+               -sum(LAUNCHES$sector == "unknown"),
+               nrow(LAUNCHES_CLEAN))
+) |>
+  gt() |>
+  tab_header(title = "Reconciliation of launch records") |>
+  cols_label(step = "Preparation step", launches = "Launches") |>
+  fmt_integer(columns = launches) |>
+  rocket_theme()
+```
+
+The dataset contains no missing values in the fields required for the analysis. After excluding 76 launches with an unknown sector classification, the final sample consists of 2,883 launches. While the absence of missing values confirms that all required fields are populated, it does not rule out potential errors in sector or outcome classifications. To ensure consistency with the team's methodology, launch and failure counts are reconciled with the totals used in the final presentation. For the purposes of this analysis, both complete and partial failures are classified as unsuccessful launches.
+
+## First look: baseline reliability by sector
+
+Reliability is the proportion of eligible launches classified as successful. The denominator includes complete and partial failures.
+
+```{r}
+#| label: baseline-rates
+
+BASELINE_RATES <- LAUNCHES_CLEAN |>
+  group_by(sector) |>
+  summarise(
+    launches = n(),
+    successes = sum(outcome == "success"),
+    partial_failures = sum(outcome == "partial_failure"),
+    complete_failures = sum(outcome == "failure"),
+    failures = sum(failed),
+    success_rate = successes / launches,
+    failure_rate = failures / launches,
+    .groups = "drop"
+  )
+
+# Match the presentation's sector totals before further analysis.
+stopifnot(
+  identical(BASELINE_RATES$sector, c("commercial", "government")),
+  all(BASELINE_RATES$launches == c(1557, 1326)),
+  all(BASELINE_RATES$failures == c(81, 74)),
+  all(BASELINE_RATES$successes + BASELINE_RATES$failures == BASELINE_RATES$launches)
+)
+
+BASELINE_RATES |>
+  select(sector, launches, successes, partial_failures, complete_failures,
+         success_rate) |>
+  mutate(sector = str_to_title(sector)) |>
+  gt() |>
+  tab_header(title = "Baseline launch reliability by sector",
+             subtitle = "2000–2025, including SpaceX") |>
+  cols_label(sector = "Sector", launches = "Launches", successes = "Successes",
+             partial_failures = "Partial failures",
+             complete_failures = "Complete failures",
+             success_rate = "Success rate") |>
+  fmt_integer(columns = c(launches, successes, partial_failures, complete_failures)) |>
+  fmt_percent(columns = success_rate, decimals = 2) |>
+  tab_source_note(source_note = "Source: Team Rocket, LL2–GCAT master dataset.") |>
+  rocket_theme()
+```
+
+Commercial providers succeeded on 94.80% of launches, versus 94.42% for government providers, an observed difference of only 0.38 percentage points. This baseline is the reference for the configuration analysis.
+
+# Exploratory data analysis
+
+## Distribution of launches across configurations
+
+Launch records are aggregated by sector and configuration ID, with configurations used in both sectors treated separately. This approach allows for comparisons at the configuration level without placing greater weight on configurations with a higher number of launches.
+
+```{r}
+#| label: configuration-summary
+
+CONFIG_SUMMARY <- LAUNCHES_CLEAN |>
+  group_by(sector, rocket_config_id) |>
+  summarise(
+    config_name = first(config_name),
+    launches = n(),
+    failures = sum(failed),
+    failure_rate = failures / launches,
+    .groups = "drop"
+  )
+
+# Reconcile configuration-level totals to the launch-level baseline.
+CONFIG_TOTALS <- CONFIG_SUMMARY |>
+  group_by(sector) |>
+  summarise(launches = sum(launches), failures = sum(failures),
+            .groups = "drop")
+
+stopifnot(
+  identical(CONFIG_TOTALS$sector, BASELINE_RATES$sector),
+  all(CONFIG_TOTALS$launches == BASELINE_RATES$launches),
+  all(CONFIG_TOTALS$failures == BASELINE_RATES$failures),
+  all(CONFIG_SUMMARY$failures <= CONFIG_SUMMARY$launches)
+)
+
+CONFIG_PROFILE <- CONFIG_SUMMARY |>
+  group_by(sector) |>
+  summarise(
+    configurations = n(),
+    median_launches = median(launches),
+    max_launches = max(launches),
+    low_volume_share = mean(launches <= 5),
+    zero_failure_share = mean(failures == 0),
+    .groups = "drop"
+  )
+
+CONFIG_PROFILE |>
+  mutate(sector = str_to_title(sector)) |>
+  gt() |>
+  tab_header(title = "Rocket configuration characteristics by sector") |>
+  cols_label(sector = "Sector", configurations = "Configurations",
+             median_launches = "Median launches", max_launches = "Maximum launches",
+             low_volume_share = "5 or fewer launches",
+             zero_failure_share = "No observed failures") |>
+  fmt_integer(columns = c(configurations, max_launches)) |>
+  fmt_number(columns = median_launches, decimals = 1) |>
+  fmt_percent(columns = c(low_volume_share, zero_failure_share), decimals = 1) |>
+  tab_source_note(source_note = "Source: Team Rocket, LL2–GCAT master dataset. Configurations are counted separately within each sector.") |>
+  rocket_theme()
+```
+
+The sectors have similar numbers of distinct configurations: `r CONFIG_PROFILE$configurations[CONFIG_PROFILE$sector == "commercial"]` commercial and `r CONFIG_PROFILE$configurations[CONFIG_PROFILE$sector == "government"]` government. Median launch counts are `r CONFIG_PROFILE$median_launches[CONFIG_PROFILE$sector == "commercial"]` and `r CONFIG_PROFILE$median_launches[CONFIG_PROFILE$sector == "government"]`, respectively. Commercial launch volume is particularly uneven, with its most frequently flown configuration accounting for 526 launches.
+
+```{r}
+#| label: fig-configuration-volume
+#| fig-cap: "Distribution of launch volume across configurations, by sector."
+#| fig-width: 9
+#| fig-height: 4.8
+
+CONFIG_SUMMARY |>
+  mutate(volume = cut(launches, breaks = c(0, 1, 5, 20, 100, Inf),
+                      labels = c("1", "2–5", "6–20", "21–100", "101+"))) |>
+  count(sector, volume) |>
+  complete(sector, volume, fill = list(n = 0)) |>
+  group_by(sector) |>
+  mutate(share = n / sum(n)) |>
+  ungroup() |>
+  ggplot(aes(x = volume, y = share, fill = sector)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  scale_fill_manual(values = sector_colors,
+                    labels = c(commercial = "Commercial", government = "Government")) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(title = "Launch volume by rocket configuration",
+       x = "Number of launches", y = "Share of configurations", fill = NULL,
+       caption = "Source: Team Rocket, LL2–GCAT master dataset, 2000–2025.") +
+  ggplot_theme_rocket()
+```
+
+Configurations with five or fewer launches represent `r scales::percent(CONFIG_PROFILE$low_volume_share[CONFIG_PROFILE$sector == "commercial"], accuracy = 0.1)` of commercial and `r scales::percent(CONFIG_PROFILE$low_volume_share[CONFIG_PROFILE$sector == "government"], accuracy = 0.1)` of government configurations. All configurations are retained to reflect their historical contributions to launches and failures. However, failure rates based on relatively few launches provide limited evidence of future reliability.
+
+## Distribution of failures across configurations
+
+The failure-count distribution includes configurations with no observed failures, providing context for the concentration analysis.
+
+```{r}
+#| label: fig-configuration-failures
+#| fig-cap: "Distribution of unsuccessful launch counts across configurations, by sector."
+#| fig-width: 9
+#| fig-height: 4.8
+
+CONFIG_SUMMARY |>
+  mutate(failure_group = factor(if_else(failures >= 5, "5+", as.character(failures)),
+                                levels = c("0", "1", "2", "3", "4", "5+"))) |>
+  count(sector, failure_group) |>
+  complete(sector, failure_group, fill = list(n = 0)) |>
+  group_by(sector) |>
+  mutate(share = n / sum(n)) |>
+  ungroup() |>
+  ggplot(aes(x = failure_group, y = share, fill = sector)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  scale_fill_manual(values = sector_colors,
+                    labels = c(commercial = "Commercial", government = "Government")) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(title = "Unsuccessful launches by rocket configuration",
+       x = "Number of unsuccessful launches", y = "Share of configurations", fill = NULL,
+       caption = "Source: Team Rocket, LL2–GCAT master dataset, 2000–2025.") +
+  ggplot_theme_rocket()
+```
+
+Among commercial configurations, `r scales::percent(CONFIG_PROFILE$zero_failure_share[CONFIG_PROFILE$sector == "commercial"], accuracy = 0.1)` experienced no failures, compared to `r scales::percent(CONFIG_PROFILE$zero_failure_share[CONFIG_PROFILE$sector == "government"], accuracy = 0.1)` of government configurations. However, when assessing reliability, a perfect success rate is more meaningful for configurations with an extensive launch history than for those with only a few launches.
+
+## Failure counts versus failure rates
+
+The scatterplot illustrates the relationship between launch volume and failure rates, with launch volume displayed on a logarithmic scale. The size of each point represents the number of unsuccessful launches, while the dashed lines represent the overall failure rate for each sector. Hovering over a point displays the configuration name, total launches, and failures. It should be noted that configurations with identical launch and failure counts may overlap.
+
+```{r}
+#| label: fig-configuration-reliability
+#| fig-cap: "Observed failure rates and launch volume by configuration."
+#| fig-width: 9
+#| fig-height: 5.5
+
+CONFIG_PLOT <- CONFIG_SUMMARY |>
+  mutate(
+    point_id = paste(sector, rocket_config_id, sep = "-"),
+    tooltip = paste0(config_name, "\n",
+                     "Launches: ", launches, "\n",
+                     "Unsuccessful launches: ", failures, "\n",
+                     "Failure rate: ", scales::percent(failure_rate, accuracy = 0.1))
+  )
+
+configuration_scatter <- ggplot(CONFIG_PLOT, aes(x = launches, y = failure_rate)) +
+  geom_hline(data = BASELINE_RATES, aes(yintercept = failure_rate),
+             linetype = "dashed", color = rocket_grey) +
+  facet_wrap(~ sector, labeller = as_labeller(c(commercial = "Commercial",
+                                               government = "Government"))) +
+  scale_color_manual(values = sector_colors, guide = "none") +
+  scale_size_continuous(range = c(2, 7), breaks = c(0, 2, 4, 6)) +
+  scale_x_log10(breaks = c(1, 5, 10, 50, 100, 500)) +
+  scale_y_continuous(labels = scales::label_percent(), limits = c(0, 1)) +
+  labs(title = "Failure rates and launch volume",
+       x = "Number of launches (log scale)", y = "Observed failure rate",
+       size = "Unsuccessful launches",
+       caption = "Source: Team Rocket, LL2–GCAT master dataset, 2000–2025.") +
+  ggplot_theme_rocket()
+
+# Use the interactive version in HTML; retain a static version for other formats.
+if (knitr::is_html_output() && requireNamespace("ggiraph", quietly = TRUE)) {
+  interactive_scatter <- configuration_scatter +
+    ggiraph::geom_point_interactive(
+      aes(color = sector, size = failures, tooltip = tooltip, data_id = point_id),
+      alpha = 0.65
+    )
+  ggiraph::girafe(ggobj = interactive_scatter, width_svg = 9, height_svg = 5.5)
+} else {
+  configuration_scatter +
+    geom_point(aes(color = sector, size = failures), alpha = 0.65)
+}
+```
+
+A configuration with relatively few launches may have a high failure rate but account for only a small share of total failures. The objective of this analysis is to identify which configurations account for the largest share of failures within each sector, rather than determine which configurations are the least reliable.
+
+# Failure concentration by rocket configuration
+
+## Identifying the five configurations with the most failures
+
+
+The table below identifies the five rocket configurations with the highest number of failures in each sector. When two configurations have the same number of failures, the configuration with more launches is ranked higher. If both counts are identical, the configuration ID is used to break the tie. 
+
+```{r}
+#| label: rank-configurations
+
+# Use the same ranking rule for both analytical samples.
+rank_configurations <- function(config_data) {
+  config_data |>
+    group_by(sector) |>
+    arrange(desc(failures), desc(launches), rocket_config_id, .by_group = TRUE) |>
+    mutate(rank = row_number()) |>
+    ungroup()
+}
+
+CONFIG_NO_SPACEX <- LAUNCHES_CLEAN |>
+  filter(!is_spacex) |>
+  group_by(sector, rocket_config_id) |>
+  summarise(
+    config_name = first(config_name),
+    launches = n(),
+    failures = sum(failed),
+    failure_rate = failures / launches,
+    .groups = "drop"
+  )
+
+RANKED_CONFIGS <- bind_rows(
+  rank_configurations(CONFIG_SUMMARY) |>
+    mutate(scenario = "Including SpaceX"),
+  rank_configurations(CONFIG_NO_SPACEX) |>
+    mutate(scenario = "Excluding SpaceX")
+)
+
+TOP5_CONFIGS <- RANKED_CONFIGS |>
+  filter(rank <= 5)
+
+stopifnot(all((TOP5_CONFIGS |> count(scenario, sector))$n == 5L))
+
+# Verify that excluding SpaceX does not change the selected configurations.
+TOP5_WITH <- TOP5_CONFIGS |>
+  filter(scenario == "Including SpaceX") |>
+  select(sector, rank, rocket_config_id, launches, failures)
+
+TOP5_WITHOUT <- TOP5_CONFIGS |>
+  filter(scenario == "Excluding SpaceX") |>
+  select(sector, rank, rocket_config_id, launches, failures)
+
+stopifnot(identical(TOP5_WITH, TOP5_WITHOUT))
+
+TOP5_CONFIGS |>
+  filter(scenario == "Including SpaceX") |>
+  mutate(sector = str_to_title(sector)) |>
+  select(sector, rank, config_name, launches, failures, failure_rate) |>
+  gt(groupname_col = "sector") |>
+  tab_header(title = "Five configurations with the most failures in each sector") |>
+  cols_label(rank = "Rank", config_name = "Configuration", launches = "Launches",
+             failures = "Failures", failure_rate = "Failure rate") |>
+  fmt_integer(columns = c(rank, launches, failures)) |>
+  fmt_percent(columns = failure_rate, decimals = 1) |>
+  tab_source_note(source_note = "Source: Team Rocket, LL2–GCAT master dataset. The same five configurations are selected within each sector after excluding SpaceX.") |>
+  rocket_theme()
+```
+
+The analysis is repeated without SpaceX to determine whether its exclusion changes which configurations appear in the top five. Excluding SpaceX does not change the composition of the top five configurations. Among government configurations, Safir 1B and Kaituozhe-1 are tied for fifth place, each with three failures in three launches. Selecting either configuration produces the same results. Electron provides a good example of the distinction between failure counts and failure rates. Despite having a considerably lower failure rate than the other commercial configurations in the top five, Electron ranks among them because it experienced four failures across 79 launches.
+
+## Share of failures relative to share of launches
+
+The chart below compares the proportion of total launches and failures attributable to the five configurations with the most failures in each sector. To quantify the extent to which failures are disproportionately concentrated, the share of total failures is divided by the share of total launches. 
+The resulting concentration ratio indicates whether the combined failure rate of these configurations exceeds the overall failure rate of their respective sector. A ratio greater than one indicates that failures are disproportionately concentrated among the selected configurations.
+
+```{r}
+#| label: concentration-calculations
+
+CONCENTRATION <- RANKED_CONFIGS |>
+  group_by(scenario, sector) |>
+  summarise(
+    total_launches = sum(launches),
+    total_failures = sum(failures),
+    top5_launches = sum(launches[rank <= 5]),
+    top5_failures = sum(failures[rank <= 5]),
+    .groups = "drop"
+  ) |>
+  mutate(
+    launch_share = top5_launches / total_launches,
+    failure_share = top5_failures / total_failures,
+    concentration_ratio = failure_share / launch_share
+  ) |>
+  arrange(scenario, sector)
+
+# Reconcile the counts to the final presentation, not rounded percentages.
+stopifnot(
+  all(CONCENTRATION$total_launches == c(938, 1326, 1557, 1326)),
+  all(CONCENTRATION$total_failures == c(66, 74, 81, 74)),
+  all(CONCENTRATION$top5_launches == c(103, 64, 103, 64)),
+  all(CONCENTRATION$top5_failures == c(21, 20, 21, 20))
+)
+
+# Government counts do not change when SpaceX is excluded.
+CONCENTRATION_DISPLAY <- CONCENTRATION |>
+  filter(sector == "commercial" | scenario == "Including SpaceX") |>
+  mutate(category = case_when(
+    sector == "government" ~ "Government",
+    scenario == "Including SpaceX" ~ "Commercial with SpaceX",
+    TRUE ~ "Commercial without SpaceX"
+  ),
+  category = factor(category, levels = c("Commercial with SpaceX",
+                                         "Commercial without SpaceX", "Government"))) |>
+  arrange(category)
+```
+
+```{r}
+#| label: fig-top-five-concentration
+#| fig-cap: "Share of launches and failures attributable to the five configurations with the most failures."
+#| fig-width: 9
+#| fig-height: 5.2
+
+CONCENTRATION_DISPLAY |>
+  select(category, launch_share, failure_share) |>
+  pivot_longer(cols = c(launch_share, failure_share),
+               names_to = "metric", values_to = "share") |>
+  mutate(metric = factor(metric, levels = c("launch_share", "failure_share"),
+                         labels = c("Share of launches", "Share of failures"))) |>
+  ggplot(aes(x = category, y = share, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.65) +
+  geom_text(aes(label = scales::percent(share, accuracy = 0.1)),
+            position = position_dodge(width = 0.8), vjust = -0.5,
+            fontface = "bold", color = rocket_dark, size = 4) +
+  scale_fill_manual(values = c("Share of launches" = rocket_grey,
+                               "Share of failures" = rocket_orange)) +
+  scale_x_discrete(labels = c("Commercial with SpaceX" = "Commercial\nwith SpaceX",
+                             "Commercial without SpaceX" = "Commercial\nwithout SpaceX",
+                             "Government" = "Government")) +
+  scale_y_continuous(labels = scales::label_percent(),
+                     breaks = seq(0, 0.35, 0.05),
+                     expand = expansion(mult = c(0, 0.15))) +
+  labs(title = "Five configurations account for over 25% of failures",
+       subtitle = "Top five configurations by failure count within each sector",
+       x = NULL, y = "Share of sector total", fill = NULL,
+       caption = "Source: Team Rocket, LL2–GCAT master dataset, 2000–2025.") +
+  ggplot_theme_rocket()
+```
+
+```{r}
+#| label: concentration-table
+
+CONCENTRATION_DISPLAY |>
+  select(category, top5_launches, top5_failures, launch_share,
+         failure_share, concentration_ratio) |>
+  gt() |>
+  tab_header(title = "Failure concentration relative to launch volume") |>
+  cols_label(category = "Sector / scenario", top5_launches = "Launches",
+             top5_failures = "Failures", launch_share = "Launch share",
+             failure_share = "Failure share", concentration_ratio = "Ratio") |>
+  fmt_integer(columns = c(top5_launches, top5_failures)) |>
+  fmt_percent(columns = c(launch_share, failure_share), decimals = 1) |>
+  fmt_number(columns = concentration_ratio, decimals = 2, pattern = "{x}x") |>
+  tab_source_note(source_note = "Ratio = failure share divided by launch share. Counts refer to the five selected configurations.") |>
+  rocket_theme()
+```
+
+The commercial top five account for 25.9% of failures on 6.6% of launches, compared with 27.0% of failures on 4.8% of government launches. Excluding SpaceX raises the commercial top five’s failure share to 31.8% and launch share to 11.0%. Although the failure share rises, the concentration ratio falls from 3.92 to 2.90 because launch share also increases. Government failures are the most disproportionately represented by this measure (5.60).
+
+# Impact of configuration mix on sector reliability
+
+## Removing the five configurations with the most failures
+
+Sector-wide failure rates are recalculated after excluding all launches associated with the selected configurations, including both successful and unsuccessful launches. The reliability gap is measured as the absolute percentage-point difference between the commercial and government failure rates. Measuring the gap using success rates would produce the same result.
+
+```{r}
+#| label: adjusted-reliability
+
+ADJUSTED_RATES <- CONCENTRATION |>
+  mutate(
+    original_rate = total_failures / total_launches,
+    remaining_launches = total_launches - top5_launches,
+    remaining_failures = total_failures - top5_failures,
+    adjusted_rate = remaining_failures / remaining_launches
+  )
+
+GAP_SUMMARY <- ADJUSTED_RATES |>
+  group_by(scenario) |>
+  summarise(
+    original_gap_signed = 100 * (original_rate[sector == "commercial"] -
+                                 original_rate[sector == "government"]),
+    adjusted_gap_signed = 100 * (adjusted_rate[sector == "commercial"] -
+                                 adjusted_rate[sector == "government"]),
+    .groups = "drop"
+  ) |>
+  mutate(
+    original_gap_pp = abs(original_gap_signed),
+    adjusted_gap_pp = abs(adjusted_gap_signed),
+    gap_reduction = (original_gap_pp - adjusted_gap_pp) / original_gap_pp,
+    scenario = factor(scenario, levels = c("Including SpaceX", "Excluding SpaceX"))
+  ) |>
+  arrange(scenario)
+
+stopifnot(
+  all(round(GAP_SUMMARY$original_gap_pp, 2) == c(0.38, 1.46)),
+  all(round(GAP_SUMMARY$adjusted_gap_pp, 2) == c(0.15, 1.11)),
+  all(GAP_SUMMARY$adjusted_gap_pp < GAP_SUMMARY$original_gap_pp)
+)
+```
+
+```{r}
+#| label: fig-adjusted-reliability
+#| fig-cap: "Sector failure rates before and after removing the five configurations with the most failures."
+#| fig-width: 10
+#| fig-height: 5.5
+
+ADJUSTED_RATES |>
+  select(sector, scenario, original_rate, adjusted_rate) |>
+  pivot_longer(cols = c(original_rate, adjusted_rate),
+               names_to = "sample", values_to = "failure_rate") |>
+  mutate(
+    sample = factor(sample, levels = c("original_rate", "adjusted_rate"),
+                    labels = c("All configurations", "Excluding top five")),
+    scenario = factor(scenario, levels = c("Including SpaceX", "Excluding SpaceX"))
+  ) |>
+  ggplot(aes(x = sample, y = failure_rate, fill = sector)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.65) +
+  geom_text(aes(label = scales::percent(failure_rate, accuracy = 0.01)),
+            position = position_dodge(width = 0.8), vjust = -0.5,
+            fontface = "bold", color = rocket_dark, size = 4) +
+  facet_wrap(~ scenario) +
+  scale_fill_manual(values = sector_colors,
+                    labels = c(commercial = "Commercial", government = "Government")) +
+  scale_y_continuous(labels = scales::label_percent(),
+                     breaks = seq(0, 0.08, 0.02),
+                     expand = expansion(mult = c(0, 0.18))) +
+  labs(title = "Excluding high-failure configurations narrows the gap",
+       subtitle = "Before and after removing each sector's top five by failure count",
+       x = NULL, y = "Failure rate", fill = NULL,
+       caption = "Source: Team Rocket, LL2–GCAT master dataset, 2000–2025.") +
+  ggplot_theme_rocket() +
+  theme(axis.text.x = element_text(size = 10),
+        panel.spacing = grid::unit(1.5, "lines"))
+```
+
+```{r}
+#| label: gap-summary-table
+
+GAP_SUMMARY |>
+  select(scenario, original_gap_pp, adjusted_gap_pp, gap_reduction) |>
+  gt() |>
+  tab_header(title = "Change in the observed sector reliability gap") |>
+  cols_label(scenario = "Scenario", original_gap_pp = "Original gap (pp)",
+             adjusted_gap_pp = "Adjusted gap (pp)", gap_reduction = "Reduction") |>
+  fmt_number(columns = c(original_gap_pp, adjusted_gap_pp), decimals = 2) |>
+  fmt_percent(columns = gap_reduction, decimals = 1) |>
+  tab_source_note(source_note = "Gaps are absolute percentage-point differences. Reductions are calculated using unrounded rates.") |>
+  rocket_theme()
+```
+
+With SpaceX included, the commercial failure rate falls from 5.20% to 4.13%, while the government failure rate falls from 5.58% to 4.28%. The difference between the sectors narrows from `r sprintf("%.2f", GAP_SUMMARY$original_gap_pp[1])` to `r sprintf("%.2f", GAP_SUMMARY$adjusted_gap_pp[1])` percentage points, a reduction of approximately `r scales::percent(GAP_SUMMARY$gap_reduction[1], accuracy = 1)`.
+
+Without SpaceX, the direction of the gap reverses: the commercial failure rate is higher than the government failure rate. Removing the selected configurations reduces the gap from `r sprintf("%.2f", GAP_SUMMARY$original_gap_pp[2])` to `r sprintf("%.2f", GAP_SUMMARY$adjusted_gap_pp[2])` percentage points, a reduction of approximately `r scales::percent(GAP_SUMMARY$gap_reduction[2], accuracy = 1)`. The gap narrows in both scenarios but does not disappear. The large relative reduction with SpaceX included corresponds to only about 0.23 percentage points in absolute terms. Without SpaceX, the absolute reduction is larger (about 0.35 points), despite the smaller proportional reduction.
+
+## Relationship to the overarching research question
+
+The narrowing in both scenarios suggests configuration mix matters to the historical sector comparison, although the magnitude depends on SpaceX’s inclusion. Reporting percentage reductions alone could overstate the practical importance of the result when the baseline gap is small. The analysis therefore reports both the original and adjusted rates, along with the absolute gap, rather than relying on the relative change alone.
+
+# Statistical inference and sensitivity analysis
+
+## Is the observed failure concentration unusual?
+
+Selecting the five configurations with the highest failure counts can produce a degree of concentration even if all launches have the same probability of failure. A one-sided permutation test is used to assess whether the observed concentration exceeds what would be expected by chance.
+
+Under the null hypothesis, failures are randomly distributed across launches within each sector and scenario. This process is repeated 9,999 times while keeping the number of launches per configuration and the total number of failures unchanged. For each simulation, configurations are ranked again and the concentration ratio is recalculated. The p-value is calculated by dividing the number of simulated ratios equal to or greater than the observed ratio, plus one, by 10,000.
+
+```{r}
+#| label: permutation-test
+
+set.seed(9750)
+B <- 9999L
+
+# A random assignment of failure labels to individual launches is
+# equivalent to sampling their positions from the configuration index.
+simulate_concentration <- function(config_data, B) {
+  launch_index <- rep(seq_len(nrow(config_data)), config_data$launches)
+  total_launches <- length(launch_index)
+  total_failures <- sum(config_data$failures)
+
+  replicate(B, {
+    failed_positions <- sample.int(total_launches, total_failures)
+    simulated_failures <- tabulate(launch_index[failed_positions],
+                                  nbins = nrow(config_data))
+
+    # Reselect the top five in every permutation.
+    top5 <- order(-simulated_failures, -config_data$launches,
+                  config_data$rocket_config_id)[1:5]
+
+    failure_share <- sum(simulated_failures[top5]) / total_failures
+    launch_share <- sum(config_data$launches[top5]) / total_launches
+    failure_share / launch_share
+  })
+}
+
+# The government sample is identical in both SpaceX scenarios.
+PERMUTATION_RESULTS <- RANKED_CONFIGS |>
+  filter(sector == "commercial" | scenario == "Including SpaceX") |>
+  group_by(scenario, sector) |>
+  group_modify(~ tibble(simulated_ratio = simulate_concentration(.x, B))) |>
+  ungroup() |>
+  left_join(
+    CONCENTRATION_DISPLAY |>
+      select(scenario, sector, category, concentration_ratio),
+    by = c("scenario", "sector")
+  )
+
+PERMUTATION_SUMMARY <- PERMUTATION_RESULTS |>
+  group_by(category) |>
+  summarise(
+    observed = first(concentration_ratio),
+    null_median = median(simulated_ratio),
+    null_95 = as.numeric(quantile(simulated_ratio, 0.95)),
+    p_value = (1 + sum(simulated_ratio >= observed - 1e-12)) / (B + 1),
+    .groups = "drop"
+  ) |>
+  arrange(category)
+
+stopifnot(
+  nrow(PERMUTATION_RESULTS) == 3L * B,
+  !anyNA(PERMUTATION_RESULTS$concentration_ratio),
+  all(is.finite(PERMUTATION_RESULTS$simulated_ratio)),
+  all(PERMUTATION_SUMMARY$p_value >= 1 / (B + 1)),
+  all(PERMUTATION_SUMMARY$p_value <= 1)
+)
+
+PERMUTATION_SUMMARY |>
+  gt() |>
+  tab_header(title = "Permutation test of failure overrepresentation",
+             subtitle = "9,999 simulations per sector / scenario") |>
+  cols_label(category = "Sector / scenario", observed = "Observed ratio",
+             null_median = "Null median", null_95 = "Null 95th percentile",
+             p_value = "One-sided p-value") |>
+  fmt_number(columns = c(observed, null_median, null_95), decimals = 2) |>
+  fmt_number(columns = p_value, decimals = 4) |>
+  tab_source_note(source_note = "Top-five rankings are recalculated in every permutation. P-values use the plus-one correction.") |>
+  rocket_theme()
+```
+
+```{r}
+#| label: fig-permutation-test
+#| fig-cap: "Observed concentration ratios compared with simulated ratios under exchangeable launch outcomes."
+#| fig-width: 9
+#| fig-height: 6.5
+
+PERMUTATION_RESULTS |>
+  ggplot(aes(x = simulated_ratio)) +
+  geom_histogram(binwidth = 0.10, boundary = 0, fill = rocket_navy,
+                 color = rocket_cream) +
+  geom_vline(data = PERMUTATION_SUMMARY,
+             aes(xintercept = observed), color = rocket_orange,
+             linewidth = 1.2, linetype = "dashed") +
+  facet_wrap(~ category, ncol = 1, scales = "free_y") +
+  scale_x_continuous(breaks = seq(0, 6, 1)) +
+  labs(title = "How unusual is the observed concentration?",
+       subtitle = "Orange dashed line = observed ratio; bars = simulated ratios",
+       x = "Top-five concentration ratio", y = "Simulations",
+       caption = "Source: Team Rocket data; author's permutation simulations.") +
+  ggplot_theme_rocket()
+```
+
+`r if (all(PERMUTATION_SUMMARY$p_value < 0.05 / 3)) "All three concentration ratios are statistically significant after adjusting for multiple comparisons." else "The results are evaluated using a significance threshold adjusted for multiple comparisons."` The test accounts for differences in launch volume when evaluating failure concentration. However, it does not explain why certain configurations experience higher failure rates. For example, experimental missions may be more likely to fail due to their nature rather than deficiencies in rocket design.
+
+## Uncertainty in the sector reliability gap
+
+Approximate 95% confidence intervals are calculated for the difference between commercial and government failure rates using the unpooled standard error for two proportions. Positive values indicate higher commercial failure rates. This method assumes that launch outcomes are independent of one another. Confidence intervals are not calculated after excluding the top five configurations because their selection was based on observed failures.
+
+```{r}
+#| label: gap-confidence-intervals
+
+GAP_INTERVALS <- CONCENTRATION |>
+  select(scenario, sector, total_launches, total_failures) |>
+  mutate(failure_rate = total_failures / total_launches) |>
+  group_by(scenario) |>
+  summarise(
+    gap = failure_rate[sector == "commercial"] -
+          failure_rate[sector == "government"],
+    se = sqrt(sum(failure_rate * (1 - failure_rate) / total_launches)),
+    .groups = "drop"
+  ) |>
+  mutate(
+    lower = 100 * (gap - qnorm(0.975) * se),
+    upper = 100 * (gap + qnorm(0.975) * se),
+    gap_pp = 100 * gap,
+    scenario = factor(scenario, levels = c("Including SpaceX", "Excluding SpaceX"))
+  ) |>
+  arrange(scenario)
+
+stopifnot(isTRUE(all.equal(GAP_INTERVALS$gap_pp,
+                          GAP_SUMMARY$original_gap_signed)))
+
+GAP_INTERVALS |>
+  select(scenario, gap_pp, lower, upper) |>
+  gt() |>
+  tab_header(title = "Approximate 95% confidence intervals for the original gap") |>
+  cols_label(scenario = "Scenario", gap_pp = "Gap (pp)",
+             lower = "Lower (pp)", upper = "Upper (pp)") |>
+  fmt_number(columns = c(gap_pp, lower, upper), decimals = 2) |>
+  tab_source_note(source_note = "Commercial minus government failure rates; unpooled normal approximation, independent-launch assumption.") |>
+  rocket_theme()
+```
+
+`r if (all(GAP_INTERVALS$lower <= 0 & GAP_INTERVALS$upper >= 0)) "Both intervals include zero, so neither scenario establishes a statistically distinguishable sector-wide failure rate under this model." else "An interval excluding zero indicates a statistically distinguishable gap under the model."` This is not evidence that the rates are identical. The intervals refer to uncertainty under the statistical model, not uncertainty about recorded historical counts.
+
+## Sensitivity to the number of configurations removed
+
+To determine whether the results are sensitive to the choice of five configurations, the analysis is repeated by excluding between one and ten configurations per sector using the same ranking method. Excluding no configurations serves as the baseline. Positive and negative differences indicate which sector has the higher failure rate, while the magnitude indicates the size of the gap.
+
+```{r}
+#| label: top-n-sensitivity
+
+TOP_N_RATES <- RANKED_CONFIGS |>
+  group_by(scenario, sector) |>
+  group_modify(~ {
+    ranked <- arrange(.x, rank)
+    total_launches <- sum(ranked$launches)
+    total_failures <- sum(ranked$failures)
+    tibble(
+      n_removed = 0:10,
+      remaining_launches = total_launches - c(0, cumsum(ranked$launches)[1:10]),
+      remaining_failures = total_failures - c(0, cumsum(ranked$failures)[1:10])
+    ) |>
+      mutate(failure_rate = remaining_failures / remaining_launches)
+  }) |>
+  ungroup()
+
+TOP_N_GAPS <- TOP_N_RATES |>
+  group_by(scenario, n_removed) |>
+  summarise(
+    gap_pp = 100 * (failure_rate[sector == "commercial"] -
+                   failure_rate[sector == "government"]),
+    .groups = "drop"
+  ) |>
+  group_by(scenario) |>
+  mutate(narrows = abs(gap_pp) < abs(gap_pp[n_removed == 0])) |>
+  ungroup() |>
+  mutate(scenario = factor(scenario, levels = c("Including SpaceX", "Excluding SpaceX"))) |>
+  arrange(scenario, n_removed)
+
+stopifnot(
+  all(TOP_N_RATES$remaining_launches > 0),
+  isTRUE(all.equal(TOP_N_GAPS$gap_pp[TOP_N_GAPS$n_removed == 0],
+                   GAP_SUMMARY$original_gap_signed)),
+  isTRUE(all.equal(TOP_N_GAPS$gap_pp[TOP_N_GAPS$n_removed == 5],
+                   GAP_SUMMARY$adjusted_gap_signed))
+)
+
+TOP_N_SUMMARY <- TOP_N_GAPS |>
+  filter(n_removed > 0) |>
+  group_by(scenario) |>
+  summarise(n_narrower = sum(narrows), .groups = "drop") |>
+  arrange(scenario)
+```
+
+```{r}
+#| label: fig-top-n-sensitivity
+#| fig-cap: "Signed commercial-minus-government failure-rate gap under alternative configuration exclusions."
+#| fig-width: 9
+#| fig-height: 4.8
+
+TOP_N_GAPS |>
+  ggplot(aes(x = n_removed, y = gap_pp, color = scenario)) +
+  geom_hline(yintercept = 0, color = rocket_grey) +
+  geom_vline(xintercept = 5, color = rocket_grey, linetype = "dashed") +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.4) +
+  scale_x_continuous(breaks = 0:10) +
+  scale_color_manual(values = c("Including SpaceX" = rocket_navy,
+                                "Excluding SpaceX" = rocket_orange)) +
+  labs(title = "Does the reliability gap depend on the cutoff?",
+       subtitle = "Dashed vertical line = original five-configuration cutoff",
+       x = "Configurations removed per sector", y = "Failure-rate gap (pp)",
+       color = NULL, caption = "Source: Team Rocket, LL2–GCAT master dataset, 2000–2025.") +
+  ggplot_theme_rocket()
+```
+
+The absolute gap narrows at `r TOP_N_SUMMARY$n_narrower[1]` of 10 cutoffs including SpaceX and `r TOP_N_SUMMARY$n_narrower[2]` of 10 excluding SpaceX, indicating that the narrowing is not unique to the top-five cutoff, although the magnitude and direction of changes vary with the number of configurations excluded.
+
+## Interactive sensitivity explorer
+
+The interactive explorer below allows users to examine how launch reliability changes depending on the number of configurations excluded, both with and without SpaceX. The results update automatically and can be downloaded as a CSV file for further analysis.
+
+```{r}
+#| label: sensitivity-explorer
+#| results: asis
+
+if (knitr::is_html_output()) {
+  # Supply the browser with the R-calculated results, not hand-entered values.
+  EXPLORER_DATA <- TOP_N_RATES |>
+    select(scenario, n_removed, sector, remaining_launches,
+           remaining_failures, failure_rate) |>
+    pivot_wider(names_from = sector,
+                values_from = c(remaining_launches, remaining_failures,
+                                failure_rate)) |>
+    left_join(TOP_N_GAPS |> select(scenario, n_removed, gap_pp),
+              by = c("scenario", "n_removed")) |>
+    arrange(scenario, n_removed)
+
+  stopifnot(nrow(EXPLORER_DATA) == 22L, !anyNA(EXPLORER_DATA))
+
+  # Initial controls match the primary analysis. The static figure above
+  # remains available in print, even when JavaScript is unavailable.
+  htmltools::tagList(
+    htmltools::tags$style(htmltools::HTML(r"(
+      #rocket-explorer { border: 1px solid #DDD8CA; border-top: 4px solid #E07B39;
+        background: #F5F2E9; color: #071B29; padding: 1rem; margin: 1rem 0; }
+      #rocket-explorer .rocket-controls { display: flex; flex-wrap: wrap;
+        gap: 1rem; align-items: center; margin-bottom: 1rem; }
+      #rocket-explorer label { font-weight: 600; }
+      #rocket-explorer select, #rocket-explorer button { max-width: 100%;
+        padding: .35rem .5rem; border: 1px solid #7B8292; border-radius: .25rem; }
+      #rocket-explorer .rocket-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+        gap: .65rem; margin: 1rem 0; }
+      #rocket-explorer .rocket-metric { background: white; padding: .65rem;
+        border-top: 3px solid #14213D; }
+      #rocket-explorer .rocket-metric strong { display: block; font-size: 1.35rem; }
+      #rocket-explorer .rocket-table { width: 100%; border-collapse: collapse;
+        font-size: .9rem; background: white; }
+      #rocket-explorer .rocket-table th, #rocket-explorer .rocket-table td {
+        padding: .45rem; border-bottom: 1px solid #DDD8CA; text-align: right; }
+      #rocket-explorer .rocket-table th:first-child, #rocket-explorer .rocket-table td:first-child {
+        text-align: left; }
+      #rocket-explorer .rocket-table thead { background: #14213D; color: white; }
+      #rocket-explorer .rocket-bar { height: .55rem; display: block; margin-top: .3rem; }
+      #rocket-explorer button { background: #14213D; color: white; margin-top: .75rem; }
+      @media(max-width: 600px) { #rocket-explorer .rocket-grid { grid-template-columns: 1fr; } }
+      @media print { #rocket-explorer { display: none !important; } }
+    )")),
+    htmltools::HTML(r"(
+      <div id="rocket-explorer" role="region" aria-label="Rocket reliability sensitivity explorer">
+        <div class="rocket-controls">
+          <label for="rocket-scenario">SpaceX scenario</label>
+          <select id="rocket-scenario">
+            <option>Including SpaceX</option><option>Excluding SpaceX</option>
+          </select>
+          <label for="rocket-n">Configurations removed per sector</label>
+          <input id="rocket-n" type="range" min="0" max="10" step="1" value="5">
+          <output id="rocket-n-value" for="rocket-n">5</output>
+        </div>
+        <div class="rocket-grid" aria-live="polite">
+          <div class="rocket-metric">Baseline gap<strong id="rocket-base">—</strong></div>
+          <div class="rocket-metric">Selected gap<strong id="rocket-gap">—</strong></div>
+          <div class="rocket-metric">Change in absolute gap<strong id="rocket-change">—</strong></div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="rocket-table">
+            <thead><tr><th scope="col">Sector</th><th scope="col">Launches remaining</th>
+              <th scope="col">Failures remaining</th><th scope="col">Baseline failure rate</th>
+              <th scope="col">Selected failure rate</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Commercial</th><td id="rocket-cn"></td><td id="rocket-cf"></td>
+                <td id="rocket-cbase"></td><td><span id="rocket-cr"></span>
+                <span id="rocket-cbar" class="rocket-bar" style="background:#E07B39"></span></td></tr>
+              <tr><th scope="row">Government</th><td id="rocket-gn"></td><td id="rocket-gf"></td>
+                <td id="rocket-gbase"></td><td><span id="rocket-gr"></span>
+                <span id="rocket-gbar" class="rocket-bar" style="background:#14213D"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="rocket-interpretation" aria-live="polite" style="margin-top:.75rem"></div>
+        <small>Signed gap = commercial minus government failure rate. Bars use a common scale.</small><br>
+        <button id="rocket-export" type="button">Export selected comparison (CSV)</button>
+        <noscript>The interactive controls require JavaScript. See the preceding static figure.</noscript>
+      </div>
+    )"),
+    htmltools::tags$script(htmltools::HTML(paste0(
+      "(function () { const rows = ",
+      jsonlite::toJSON(EXPLORER_DATA, dataframe = "rows", digits = 15),
+      r"(; 
+      const root = document.getElementById('rocket-explorer');
+      if (!root) return;
+      const el = id => root.querySelector('#rocket-' + id);
+      const fmtRate = x => (100 * x).toFixed(2) + '%';
+      const fmtPP = x => (x > 0 ? '+' : '') + x.toFixed(2) + ' pp';
+      const barMax = Math.max(...rows.flatMap(r => [r.failure_rate_commercial, r.failure_rate_government]));
+      const current = () => {
+        const scenario = el('scenario').value;
+        const n = Number(el('n').value);
+        return [rows.find(r => r.scenario === scenario && r.n_removed === 0),
+                rows.find(r => r.scenario === scenario && r.n_removed === n)];
+      };
+      function update() {
+        const [base, selected] = current();
+        if (!base || !selected) return;
+        const change = Math.abs(selected.gap_pp) - Math.abs(base.gap_pp);
+        el('n-value').textContent = selected.n_removed;
+        el('base').textContent = fmtPP(base.gap_pp);
+        el('gap').textContent = fmtPP(selected.gap_pp);
+        el('change').textContent = fmtPP(change);
+        for (const [prefix, sector] of [['c','commercial'], ['g','government']]) {
+          el(prefix+'n').textContent = selected['remaining_launches_'+sector].toLocaleString('en-US');
+          el(prefix+'f').textContent = selected['remaining_failures_'+sector].toLocaleString('en-US');
+          el(prefix+'base').textContent = fmtRate(base['failure_rate_'+sector]);
+          el(prefix+'r').textContent = fmtRate(selected['failure_rate_'+sector]);
+          el(prefix+'bar').style.width = (100 * selected['failure_rate_'+sector] / barMax) + '%';
+        }
+        const direction = selected.gap_pp > 0 ? 'Commercial failure rate is higher.' :
+          selected.gap_pp < 0 ? 'Government failure rate is higher.' : 'Failure rates are equal.';
+        const comparison = Math.abs(change) < 1e-10 ? 'The absolute gap is unchanged.' :
+          change < 0 ? 'The absolute gap narrows.' : 'The absolute gap widens.';
+        el('interpretation').textContent = direction + ' ' + comparison;
+      }
+      el('scenario').addEventListener('change', update);
+      el('n').addEventListener('input', update);
+      el('export').addEventListener('click', function () {
+        const [base, selected] = current();
+        const fields = Object.keys(base);
+        const escapeCSV = v => '"' + String(v).replaceAll('"','""') + '"';
+        const csv = [fields.map(escapeCSV).join(','),
+          ...[base,selected].map(r => fields.map(k => escapeCSV(r[k])).join(','))].join('\n');
+        const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+        const link = document.createElement('a');
+        link.href = url; link.download = 'rocket_sensitivity_comparison.csv';
+        root.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      update();
+      })();
+      )"
+    )))
+  )
+}
+```
+
+# Limitations
+
+Several limitations should be considered when interpreting the results. The dataset does not capture all suborbital launches, and differences in how GCAT and LL2 classify launch outcomes may affect the consistency of the data. Excluding launches with an unknown sector may also influence the comparison between commercial and government providers. Additionally, sector classifications reflect the launch provider rather than the customer commissioning the mission.
+
+Reliability is particularly difficult to assess for rocket configurations with relatively few launches. The analysis includes experimental and developmental flights alongside routine missions without accounting for differences in mission type, launch year, operational experience, or configuration maturity. Launch outcomes for the same configuration or provider may also be related, which could affect the statistical assumptions underlying the analysis.
+
+Although the permutation test provides evidence that failures are disproportionately concentrated among certain configurations, it does not establish why this concentration exists. Additionally, because the commercial samples with and without SpaceX share many of the same launches, their results should not be interpreted as independent findings. Removing configurations based on their historical failure counts can also lower the remaining failure rates by design. The resulting changes in the reliability gap should therefore be interpreted as historical findings rather than predictions of future performance.
+
+Future research could build on this analysis by comparing launches of similar mission types and time periods, distinguishing developmental flights from established operations, and examining whether configurations with high failure counts in earlier periods continue to experience failures in subsequent years. Accounting for similarities in launch outcomes within configurations and providers could also improve the precision of statistical estimates.
+
+# Conclusion
+
+In both sectors, a relatively small number of rocket configurations account for a disproportionately large share of unsuccessful launches. With SpaceX included, the five configurations with the highest failure counts account for approximately 26% to 27% of failures in each sector, despite representing less than 7% of launches. The permutation test provides further evidence that this concentration is statistically significant, even after accounting for differences in launch volume and the method used to select the five configurations.
+
+Excluding these configurations reduces the reliability gap from 0.38 to 0.15 percentage points with SpaceX included and from 1.46 to 1.11 percentage points without SpaceX. Similar reductions are observed when excluding different numbers of configurations, although this is not always the case. It should also be noted that neither of the original differences in sector failure rates is statistically significant under the assumption of independent launch outcomes.
+
+These findings suggest that differences in reliability between the commercial and government sectors are influenced, in part, by the composition of their rocket configurations and launch providers. A more comprehensive assessment of launch reliability should therefore consider individual configuration histories, mission characteristics, and provider experience alongside sector-wide failure rates.
+
+# References and acknowledgments
+
+- The Space Devs. [Launch Library 2](https://ll.thespacedevs.com/).
+- McDowell, Jonathan. [General Catalog of Artificial Space Objects (GCAT)](https://planet4589.org/space/gcat/). Team snapshot: October 24, 2026.
+- Team Rocket. (2026). [Launch reliability data repository](https://github.com/nd-10036/STA9750-launch-reliability-data). `master_launches_2000_2025_gcat.csv`.
+- Team Rocket. (2026). [Launch reliability pipeline](https://github.com/Christopher-Orellana/STA9750-launch-reliability). Shared loader and styling adapted from `Rocket_shared_code.R`.
+- Team Rocket. (2026). *Commercial vs. Government Rocket Launch Reliability.* Final STA 9750 presentation.
