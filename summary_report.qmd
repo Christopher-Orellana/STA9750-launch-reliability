@@ -87,7 +87,7 @@ The suborbital comparison shows why the number of flights matters. All five gove
 
 ### How the lead changed over time
 
-[Nastassjia Durand · Has the Commercial-Government Reliability Gap Changed Since 2000?](https://nd-10036.github.io/STA9750-2026-FALL/individual_report.html)
+[Nastassjia Durand · Individual report](https://nd-10036.github.io/STA9750-2026-FALL/individual_report.html)
 
 An average across the whole period hides change. We compared three periods using 2,882 launches, excluding the AMOS-6 explosion on the launch pad before liftoff. The sectors were almost even in 2000–2009. Commercial providers led by 6.3 percentage points in 2010–2017, then government providers led by 2.3 points in 2018–2025.
 

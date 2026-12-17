@@ -1029,7 +1029,7 @@ rebuild_launches <- function() {
 packages <- c("readr", "dplyr", "tidyr", "ggplot2", "survival", "gt", "jsonlite")
 missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
-library(dplyr)
+suppressPackageStartupMessages(library(dplyr))
 library(ggplot2)
 
 # The two copies have different names but should contain the same records.
