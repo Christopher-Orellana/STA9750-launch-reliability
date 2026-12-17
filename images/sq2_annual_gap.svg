@@ -1,0 +1,84 @@
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' class='ggiraph-svg' style='width:100%;height:auto' aria-label="Commercial minus government success rates by year, with period averages of minus 0.2, plus 6.3 and minus 2.3 percentage points."  role='graphics-document' id='svg_d61a10abdca90cf6' viewBox='0 0 648 360'>
+ <defs id='svg_d61a10abdca90cf6_defs'>
+  <clipPath id='svg_d61a10abdca90cf6_c1'>
+   <rect x='0' y='0' width='648' height='360'/>
+  </clipPath>
+  <clipPath id='svg_d61a10abdca90cf6_c2'>
+   <rect x='58.41' y='88.19' width='569.67' height='234.74'/>
+  </clipPath>
+ </defs>
+ <g id='svg_d61a10abdca90cf6_rootg' class='ggiraph-svg-rootg'>
+  <g clip-path='url(#svg_d61a10abdca90cf6_c1)'>
+   <rect x='0' y='0' width='648' height='360' fill='#FFFFFF' fill-opacity='1' stroke='#FFFFFF' stroke-opacity='1' stroke-width='0.75' stroke-linejoin='round' stroke-linecap='round' class='ggiraph-svg-bg'/>
+   <rect x='0' y='0' width='648' height='360' fill='#F5F2E9' fill-opacity='1' stroke='none'/>
+  </g>
+  <g clip-path='url(#svg_d61a10abdca90cf6_c2)'>
+   <rect x='58.41' y='88.19' width='569.67' height='234.74' fill='#F5F2E9' fill-opacity='1' stroke='none'/>
+   <polyline points='58.41,307.00 628.07,307.00' fill='none' stroke='#DDD8CA' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <polyline points='58.41,269.16 628.07,269.16' fill='none' stroke='#DDD8CA' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <polyline points='58.41,231.31 628.07,231.31' fill='none' stroke='#DDD8CA' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <polyline points='58.41,193.47 628.07,193.47' fill='none' stroke='#DDD8CA' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <polyline points='58.41,155.63 628.07,155.63' fill='none' stroke='#DDD8CA' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <polyline points='58.41,117.78 628.07,117.78' fill='none' stroke='#DDD8CA' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <rect x='283.49' y='88.19' width='159.35' height='234.74' fill='#E07B39' fill-opacity='0.08' stroke='none'/>
+   <rect id='svg_d61a10abdca90cf6_e1' x='85.3' y='231.31' width='17.93' height='14.84' fill='#14213D' fill-opacity='1' stroke='none'><title>2000&#10;Gap: -2.0 pts&#10;Commercial: 94.1%&#10;Government: 96.1%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e2' x='105.21' y='231.31' width='17.93' height='60.75' fill='#14213D' fill-opacity='1' stroke='none'><title>2001&#10;Gap: -8.0 pts&#10;Commercial: 89.5%&#10;Government: 97.5%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e3' x='125.13' y='194.34' width='17.93' height='36.97' fill='#E07B39' fill-opacity='1' stroke='none'><title>2002&#10;Gap: +4.9 pts&#10;Commercial: 96.6%&#10;Government: 91.7%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e4' x='145.05' y='174.55' width='17.93' height='56.77' fill='#E07B39' fill-opacity='1' stroke='none'><title>2003&#10;Gap: +7.5 pts&#10;Commercial: 100.0%&#10;Government: 92.5%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e5' x='164.97' y='231.31' width='17.93' height='1.14' fill='#14213D' fill-opacity='1' stroke='none'><title>2004&#10;Gap: -0.2 pts&#10;Commercial: 94.4%&#10;Government: 94.6%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e6' x='184.89' y='231.31' width='17.93' height='80.95' fill='#14213D' fill-opacity='1' stroke='none'><title>2005&#10;Gap: -10.7 pts&#10;Commercial: 86.4%&#10;Government: 97.1%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e7' x='204.81' y='231.31' width='17.93' height='30.61' fill='#14213D' fill-opacity='1' stroke='none'><title>2006&#10;Gap: -4.0 pts&#10;Commercial: 91.3%&#10;Government: 95.3%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e8' x='224.73' y='231.31' width='17.93' height='10.62' fill='#14213D' fill-opacity='1' stroke='none'><title>2007&#10;Gap: -1.4 pts&#10;Commercial: 93.3%&#10;Government: 94.7%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e9' x='244.64' y='219.57' width='17.93' height='11.74' fill='#E07B39' fill-opacity='1' stroke='none'><title>2008&#10;Gap: +1.6 pts&#10;Commercial: 96.6%&#10;Government: 95.0%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e10' x='264.56' y='181.93' width='17.93' height='49.38' fill='#E07B39' fill-opacity='1' stroke='none'><title>2009&#10;Gap: +6.5 pts&#10;Commercial: 97.2%&#10;Government: 90.7%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e11' x='284.48' y='155.63' width='17.93' height='75.69' fill='#E07B39' fill-opacity='1' stroke='none'><title>2010&#10;Gap: +10.0 pts&#10;Commercial: 100.0%&#10;Government: 90.0%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e12' x='304.4' y='160.26' width='17.93' height='71.05' fill='#E07B39' fill-opacity='1' stroke='none'><title>2011&#10;Gap: +9.4 pts&#10;Commercial: 97.1%&#10;Government: 87.8%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e13' x='324.32' y='196.54' width='17.93' height='34.78' fill='#E07B39' fill-opacity='1' stroke='none'><title>2012&#10;Gap: +4.6 pts&#10;Commercial: 94.6%&#10;Government: 90.0%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e14' x='344.24' y='193.01' width='17.93' height='38.3' fill='#E07B39' fill-opacity='1' stroke='none'><title>2013&#10;Gap: +5.1 pts&#10;Commercial: 97.6%&#10;Government: 92.5%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e15' x='364.15' y='231.31' width='17.93' height='1.37' fill='#14213D' fill-opacity='1' stroke='none'><title>2014&#10;Gap: -0.2 pts&#10;Commercial: 95.7%&#10;Government: 95.8%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e16' x='384.07' y='215.26' width='17.93' height='16.05' fill='#E07B39' fill-opacity='1' stroke='none'><title>2015&#10;Gap: +2.1 pts&#10;Commercial: 95.5%&#10;Government: 93.3%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e17' x='403.99' y='180.86' width='17.93' height='50.46' fill='#E07B39' fill-opacity='1' stroke='none'><title>2016&#10;Gap: +6.7 pts&#10;Commercial: 100.0%&#10;Government: 93.3%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e18' x='423.91' y='119.41' width='17.93' height='111.9' fill='#E07B39' fill-opacity='1' stroke='none'><title>2017&#10;Gap: +14.8 pts&#10;Commercial: 96.4%&#10;Government: 81.6%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e19' x='443.83' y='231.31' width='17.93' height='43.22' fill='#14213D' fill-opacity='1' stroke='none'><title>2018&#10;Gap: -5.7 pts&#10;Commercial: 92.7%&#10;Government: 98.4%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e20' x='463.75' y='231.31' width='17.93' height='41.26' fill='#14213D' fill-opacity='1' stroke='none'><title>2019&#10;Gap: -5.5 pts&#10;Commercial: 89.3%&#10;Government: 94.7%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e21' x='483.67' y='231.31' width='17.93' height='52.79' fill='#14213D' fill-opacity='1' stroke='none'><title>2020&#10;Gap: -7.0 pts&#10;Commercial: 87.1%&#10;Government: 94.1%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e22' x='503.58' y='231.31' width='17.93' height='15.54' fill='#14213D' fill-opacity='1' stroke='none'><title>2021&#10;Gap: -2.1 pts&#10;Commercial: 90.8%&#10;Government: 92.9%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e23' x='523.5' y='231.31' width='17.93' height='24.63' fill='#14213D' fill-opacity='1' stroke='none'><title>2022&#10;Gap: -3.3 pts&#10;Commercial: 94.4%&#10;Government: 97.6%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e24' x='543.42' y='231.31' width='17.93' height='19.29' fill='#14213D' fill-opacity='1' stroke='none'><title>2023&#10;Gap: -2.5 pts&#10;Commercial: 93.8%&#10;Government: 96.3%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e25' x='563.34' y='231.31' width='17.93' height='0.05' fill='#14213D' fill-opacity='1' stroke='none'><title>2024&#10;Gap: 0.0 pts&#10;Commercial: 97.4%&#10;Government: 97.4%</title></rect>
+   <rect id='svg_d61a10abdca90cf6_e26' x='583.26' y='231.31' width='17.93' height='16.58' fill='#14213D' fill-opacity='1' stroke='none'><title>2025&#10;Gap: -2.2 pts&#10;Commercial: 96.7%&#10;Government: 98.9%</title></rect>
+   <line x1='58.41' y1='231.31' x2='628.07' y2='231.31' stroke='#071B29' stroke-opacity='1' stroke-width='1.16' stroke-linejoin='round' stroke-linecap='butt'/>
+   <line x1='84.3' y1='233.06' x2='283.49' y2='233.06' stroke='#071B29' stroke-opacity='1' stroke-width='1.49' stroke-dasharray='4,4' stroke-linejoin='round' stroke-linecap='butt'/>
+   <line x1='283.49' y1='183.64' x2='442.83' y2='183.64' stroke='#071B29' stroke-opacity='1' stroke-width='1.49' stroke-dasharray='4,4' stroke-linejoin='round' stroke-linecap='butt'/>
+   <line x1='442.83' y1='248.67' x2='602.18' y2='248.67' stroke='#071B29' stroke-opacity='1' stroke-width='1.49' stroke-dasharray='4,4' stroke-linejoin='round' stroke-linecap='butt'/>
+   <text x='162.16' y='97.07' font-size='6.83pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>2000-2009</text>
+   <text x='140.93' y='106.91' font-size='6.83pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>average gap: -0.2 pts</text>
+   <text x='341.43' y='97.07' font-size='6.83pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>2010-2017</text>
+   <text x='319.06' y='106.91' font-size='6.83pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>average gap: +6.3 pts</text>
+   <text x='500.77' y='97.07' font-size='6.83pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>2018-2025</text>
+   <text x='479.54' y='106.91' font-size='6.83pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>average gap: -2.3 pts</text>
+  </g>
+  <g clip-path='url(#svg_d61a10abdca90cf6_c1)'>
+   <text x='23.7' y='310.3' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>-10 pts</text>
+   <text x='29.04' y='272.46' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>-5 pts</text>
+   <text x='32.23' y='234.61' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>0 pts</text>
+   <text x='32.23' y='196.77' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>5 pts</text>
+   <text x='26.9' y='158.93' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>10 pts</text>
+   <text x='26.9' y='121.08' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>15 pts</text>
+   <text x='83.59' y='334.91' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>2000</text>
+   <text x='183.18' y='334.91' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>2005</text>
+   <text x='282.77' y='334.91' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>2010</text>
+   <text x='382.37' y='334.91' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>2015</text>
+   <text x='481.96' y='334.91' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>2020</text>
+   <text x='581.55' y='334.91' font-size='7.2pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>2025</text>
+   <text transform='translate(18.22,270.28) rotate(-90.00)' font-size='9pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>Gap (percentage points)</text>
+   <rect x='65.16' y='53.75' width='15.73' height='15.73' fill='#E07B39' fill-opacity='1' stroke='none'/>
+   <rect x='188.85' y='53.75' width='15.73' height='15.73' fill='#14213D' fill-opacity='1' stroke='none'/>
+   <text x='86.65' y='64.92' font-size='7.2pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>Commercial ahead</text>
+   <text x='210.34' y='64.92' font-size='7.2pt' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>Government ahead</text>
+   <text x='58.41' y='38.53' font-size='9pt' font-weight='bold' font-family='Liberation Sans' fill='#E07B39' fill-opacity='1'>Bars: yearly gap; dashed lines: average gap per era - hover for details</text>
+   <text x='58.41' y='20.97' font-size='12pt' font-weight='bold' font-family='Liberation Sans' fill='#071B29' fill-opacity='1'>Reliability Gap: Commercial Minus Government</text>
+   <text x='9.96' y='348.37' font-size='6pt' font-family='Liberation Sans' fill='#7B8292' fill-opacity='1'>Source: Launch Library 2 (The Space Devs).</text>
+  </g>
+ </g>
+</svg>
