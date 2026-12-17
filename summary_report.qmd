@@ -229,7 +229,7 @@ Finish your named notes in **What earlier research tells us**, **The data and wh
 
 A 25-year average hides change, yet when choosing a provider today, what matters is the current gap. We asked how the commercial-government reliability gap changed since 2000, and whether it's linked to countries or new providers. Using 2,882 launches, we compared three eras. The gap was even in the first era (2000-2009), favored commercial in the second (2010-2017) with +6.3 percentage points, and then government in the last era (2018-2025) with −2.3 points (government was ahead in 98% of resampled datasets). No single country explains this flip. Newcomers fail more early on (only 48% of first launches succeed, vs. 96% for established providers). Removing the first 5 launches of each newcomer reduces the gap from −2.3 to −0.8 points. Newcomers thus explain about 65% of the post-2018 government lead. One limitation: out of 15 country-eras, only 7 can be compared. China's recent commercial launches are 90% newcomers, so country and newcomer effects overlap, weakening the country result.
 
-Individual report: <https://nd-10036.github.io/STA9750-2026-FALL/individual_report.html>
+Individual report: [Has the Commercial-Government Reliability Gap Changed Since 2000?](https://nd-10036.github.io/STA9750-2026-FALL/individual_report.html)
 
 ### SQ3: Rocket experience — Kelly Kim
 
