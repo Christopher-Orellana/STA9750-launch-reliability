@@ -95,17 +95,7 @@ Removing each new provider's first five launches reduced the recent government l
 
 No single country explained the switch. We could compare both sectors in only seven of 15 country and period combinations. In China, newcomers accounted for about 90% of recent commercial launches, making it difficult to separate the two effects.
 
-::: {#fig-eras}
-
-```{r}
-#| label: annual-gap-original
-#| echo: false
-#| results: asis
-cat("```{=html}\n", readLines("images/sq2_annual_gap.svg", encoding = "UTF-8"), "\n```\n", sep = "\n")
-```
-
-Commercial minus government success rates, in percentage points. Nastassjia Durand, LL2.
-:::
+![Excluding each new provider’s first five launches narrowed the 2018–2025 government lead from 2.3 to 0.8 percentage points. Nastassjia Durand, LL2.](images\sq2_slide_3_arrows.png){#fig-eras fig-alt="Gray dots include all launches and teal dots exclude newcomers’ first five. The commercial minus government gap shifted from −0.2 to +0.5 points in 2000–2009, +6.3 to +5.9 in 2010–2017, and −2.3 to −0.8 in 2018–2025." width="100%"}
 
 ### How much experience matters
 
